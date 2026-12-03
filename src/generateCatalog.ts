@@ -136,16 +136,26 @@ export function generateCatalog(
   const infoFiles: string[] = [];
 
   if (existsSync(wallpapersDir) && isDirectory(wallpapersDir)) {
+    const realWallpapers = realpathSync(wallpapersDir);
     const ids = readdirSync(wallpapersDir).filter((id) => isDirectory(path.join(wallpapersDir, id))).sort();
     for (const id of ids) {
-      const infoPath = path.join(wallpapersDir, id, 'LivelyInfo.json');
+      const packDir = path.join(wallpapersDir, id);
+      const infoPath = path.join(packDir, 'LivelyInfo.json');
       if (!existsSync(infoPath)) continue;
+      let realPack: string;
+      try {
+        realPack = realpathSync(packDir);
+      } catch {
+        continue;
+      }
+      if (isOutside(realWallpapers, realPack)) {
+        throw new Error(`${infoPath}: pack directory escapes the wallpapers folder`);
+      }
       infoFiles.push(infoPath);
       const info = parseInfo(infoPath);
       const title = requiredString(info.Title, 'Title', infoPath);
       const fileName = requiredString(info.FileName, 'FileName', infoPath);
       const thumbnail = optionalString(info.Thumbnail);
-      const packDir = path.join(wallpapersDir, id);
       const entry = confinedPackPath(packDir, fileName, 'FileName', infoPath);
       if (!existsSync(entry.diskPath)) {
         console.warn(`${infoPath}: FileName "${fileName}" is missing on disk`);

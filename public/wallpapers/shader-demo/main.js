@@ -42,10 +42,17 @@ if (!gl) {
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(program, 'aPos');
-  gl.enableVertexAttribArray(loc);
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const timeLoc = gl.getUniformLocation(program, 'uTime');
   const resLoc = gl.getUniformLocation(program, 'uRes');
+
+  function bindScene() {
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  }
+
+  bindScene();
 
   function resize() {
     const width = canvas.clientWidth;
@@ -53,6 +60,7 @@ if (!gl) {
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
+      bindScene();
     }
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(resLoc, canvas.width, canvas.height);
