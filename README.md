@@ -38,7 +38,7 @@ Required file: `LivelyInfo.json` using Lively field names.
 
 1. `Badge` if it is `web`, `shader`, or `video`
 2. Else string `Type` (`web` / `webaudio` / `url` → web, `video` → video)
-3. Else numeric type (`1` web, `7` video; unknown → web)
+3. Else numeric `WallpaperType` (`1`/`2`/`3` → web, `7` → video, `8` gif → video gallery badge; unknown → web). `8` is gif, not Lively's video type.
 
 The iframe loads `/wallpapers/<id>/<FileName>`. Drop a new folder with `LivelyInfo.json` plus the entry file, then reload the app (the catalog scanner watches those info files).
 

@@ -41,11 +41,35 @@ function parseInfo(infoPath: string): LivelyInfo {
   } catch (error) {
     throw new Error(`${infoPath}: could not read LivelyInfo.json (${String(error)})`);
   }
+  let parsed: unknown;
   try {
-    return JSON.parse(raw) as LivelyInfo;
+    parsed = JSON.parse(raw);
   } catch {
     throw new Error(`${infoPath}: invalid JSON`);
   }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`${infoPath}: LivelyInfo.json must be a JSON object`);
+  }
+  return parsed as LivelyInfo;
+}
+
+function confinedPackPath(
+  packDir: string,
+  relative: string,
+  field: string,
+  infoPath: string,
+): { diskPath: string; urlPath: string } {
+  const packRoot = path.resolve(packDir);
+  const diskPath = path.resolve(packRoot, relative);
+  const rel = path.relative(packRoot, diskPath);
+  if (rel.startsWith(`..${path.sep}`) || rel === '..' || path.isAbsolute(rel)) {
+    throw new Error(`${infoPath}: ${field} "${relative}" escapes the pack folder`);
+  }
+  const urlPath = rel.split(path.sep).filter((segment) => segment.length > 0).join('/');
+  if (!urlPath || urlPath.split('/').some((segment) => segment === '.' || segment === '..')) {
+    throw new Error(`${infoPath}: ${field} "${relative}" is not a file inside the pack folder`);
+  }
+  return { diskPath, urlPath };
 }
 
 function serializeCatalog(packs: WallpaperPack[]): string {
@@ -71,24 +95,26 @@ export function generateCatalog(
       const title = requiredString(info.Title, 'Title', infoPath);
       const fileName = requiredString(info.FileName, 'FileName', infoPath);
       const thumbnail = optionalString(info.Thumbnail);
-      const fileOnDisk = path.join(wallpapersDir, id, fileName);
-      if (!existsSync(fileOnDisk)) {
+      const packDir = path.join(wallpapersDir, id);
+      const entry = confinedPackPath(packDir, fileName, 'FileName', infoPath);
+      if (!existsSync(entry.diskPath)) {
         console.warn(`${infoPath}: FileName "${fileName}" is missing on disk`);
       }
+      let thumbUrl: string | null = null;
       if (thumbnail) {
-        const thumbOnDisk = path.join(wallpapersDir, id, thumbnail);
-        if (!existsSync(thumbOnDisk)) {
+        const thumb = confinedPackPath(packDir, thumbnail, 'Thumbnail', infoPath);
+        if (!existsSync(thumb.diskPath)) {
           console.warn(`${infoPath}: Thumbnail "${thumbnail}" is missing on disk`);
+        } else {
+          thumbUrl = thumbnailUrl(id, thumb.urlPath);
         }
       }
       packs.push({
         id,
         title,
         badge: badgeFromInfo(info),
-        entryUrl: entryUrl(id, fileName),
-        thumbnailUrl: existsSync(path.join(wallpapersDir, id, thumbnail ?? ''))
-          ? thumbnailUrl(id, thumbnail)
-          : null,
+        entryUrl: entryUrl(id, entry.urlPath),
+        thumbnailUrl: thumbUrl,
       });
     }
   }

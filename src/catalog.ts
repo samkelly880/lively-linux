@@ -42,12 +42,20 @@ export function badgeFromInfo(info: LivelyInfo): WallpaperBadge {
   return 'web';
 }
 
+function encodePackAssetUrl(id: string, relative: string): string {
+  const segments = [id, ...relative.split(/[/\\]+/)].filter((segment) => segment.length > 0);
+  if (segments.some((segment) => segment === '.' || segment === '..')) {
+    throw new Error(`path traversal in wallpaper URL: ${relative}`);
+  }
+  return `/wallpapers/${segments.map(encodeURIComponent).join('/')}`;
+}
+
 export function entryUrl(id: string, fileName: string): string {
-  return `/wallpapers/${id}/${fileName}`;
+  return encodePackAssetUrl(id, fileName);
 }
 
 export function thumbnailUrl(id: string, thumbnail: string | null): string | null {
-  return thumbnail ? `/wallpapers/${id}/${thumbnail}` : null;
+  return thumbnail ? encodePackAssetUrl(id, thumbnail) : null;
 }
 
 export function resolveSelection(

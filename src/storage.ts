@@ -9,5 +9,9 @@ export function readSelected(): string | null {
 }
 
 export function writeSelected(id: string): void {
-  window.localStorage.setItem(SELECTED_WALLPAPER_KEY, id);
+  try {
+    window.localStorage.setItem(SELECTED_WALLPAPER_KEY, id);
+  } catch {
+    // Selection still applies in memory; persistence is best-effort.
+  }
 }

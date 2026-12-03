@@ -25,7 +25,9 @@ function writePack(
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, 'LivelyInfo.json'), JSON.stringify(info), 'utf8');
   for (const [name, body] of Object.entries(files)) {
-    writeFileSync(path.join(dir, name), body, 'utf8');
+    const filePath = path.join(dir, name);
+    mkdirSync(path.dirname(filePath), { recursive: true });
+    writeFileSync(filePath, body, 'utf8');
   }
 }
 
@@ -50,12 +52,14 @@ describe('badgeFromInfo', () => {
     expect(badgeFromInfo({ Type: 'video' })).toBe('video');
   });
 
-  it('maps numeric WallpaperType 1 to web and 7 to video', () => {
+  it('maps numeric WallpaperType 1, 2, and 3 to web and 7 to video', () => {
     expect(badgeFromInfo({ Type: 1 })).toBe('web');
+    expect(badgeFromInfo({ Type: 2 })).toBe('web');
+    expect(badgeFromInfo({ Type: 3 })).toBe('web');
     expect(badgeFromInfo({ Type: 7 })).toBe('video');
   });
 
-  it('maps numeric gif type 8 to a video-like badge without treating 8 as video', () => {
+  it('maps numeric gif type 8 to the video gallery badge', () => {
     expect(badgeFromInfo({ Type: 8 })).toBe('video');
   });
 
@@ -68,6 +72,15 @@ describe('badgeFromInfo', () => {
 describe('entryUrl', () => {
   it('builds iframe URLs from the pack id and FileName', () => {
     expect(entryUrl('web-demo', 'index.html')).toBe('/wallpapers/web-demo/index.html');
+  });
+
+  it('encodes id and FileName path segments', () => {
+    expect(entryUrl('web demo', 'foo bar.html')).toBe('/wallpapers/web%20demo/foo%20bar.html');
+    expect(entryUrl('nested', 'sub/index.html')).toBe('/wallpapers/nested/sub/index.html');
+  });
+
+  it('refuses .. segments so published URLs cannot leave the pack', () => {
+    expect(() => entryUrl('web-demo', '../secret.html')).toThrow(/path traversal/);
   });
 });
 
@@ -135,6 +148,62 @@ describe('generateCatalog', () => {
     const infoPath = path.join(dir, 'LivelyInfo.json');
     writeFileSync(infoPath, '{not json', 'utf8');
     expect(() => generateCatalog(root)).toThrow(`${infoPath}: invalid JSON`);
+  });
+
+  it('throws with the info path when LivelyInfo.json is not an object', () => {
+    for (const body of ['null', '[]', '"string"']) {
+      const root = makeRoot();
+      const dir = path.join(root, 'public', 'wallpapers', 'bad');
+      mkdirSync(dir, { recursive: true });
+      const infoPath = path.join(dir, 'LivelyInfo.json');
+      writeFileSync(infoPath, body, 'utf8');
+      expect(() => generateCatalog(root)).toThrow(`${infoPath}: LivelyInfo.json must be a JSON object`);
+    }
+  });
+
+  it('throws with the info path when FileName escapes the pack folder', () => {
+    const root = makeRoot();
+    writePack(root, 'escape', { Title: 'Escape', FileName: '../outside.html' });
+    const infoPath = path.join(root, 'public', 'wallpapers', 'escape', 'LivelyInfo.json');
+    expect(() => generateCatalog(root)).toThrow(
+      `${infoPath}: FileName "../outside.html" escapes the pack folder`,
+    );
+  });
+
+  it('throws with the info path when Thumbnail escapes the pack folder', () => {
+    const root = makeRoot();
+    writePack(root, 'escape-thumb', {
+      Title: 'Escape',
+      FileName: 'index.html',
+      Thumbnail: '../../README.md',
+    });
+    const infoPath = path.join(root, 'public', 'wallpapers', 'escape-thumb', 'LivelyInfo.json');
+    expect(() => generateCatalog(root)).toThrow(
+      `${infoPath}: Thumbnail "../../README.md" escapes the pack folder`,
+    );
+  });
+
+  it('keeps nested FileName paths that stay inside the pack', () => {
+    const root = makeRoot();
+    writePack(
+      root,
+      'nested',
+      { Title: 'Nested', FileName: 'sub/index.html', Thumbnail: 'art/thumb.svg' },
+      {
+        'sub/index.html': '<html></html>',
+        'art/thumb.svg': '<svg></svg>',
+      },
+    );
+    const { packs } = generateCatalog(root);
+    expect(packs).toEqual([
+      {
+        id: 'nested',
+        title: 'Nested',
+        badge: 'web',
+        entryUrl: '/wallpapers/nested/sub/index.html',
+        thumbnailUrl: '/wallpapers/nested/art/thumb.svg',
+      },
+    ]);
   });
 
   it('throws with the info path when Title or FileName is missing', () => {

@@ -58,6 +58,18 @@ describe('gallery shell', () => {
     expect(window.localStorage.getItem(SELECTED_WALLPAPER_KEY)).toBeNull();
   });
 
+  it('applies a wallpaper when localStorage setItem throws', async () => {
+    const user = userEvent.setup();
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    });
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: /shader demo/i }));
+    expect(screen.getByTitle('Shader Demo')).toHaveAttribute('src', '/wallpapers/shader-demo/index.html');
+    expect(screen.getByRole('button', { name: /shader demo/i })).toHaveAttribute('aria-pressed', 'true');
+    setItem.mockRestore();
+  });
+
   it('applies shader-demo to the iframe and stores the selection on click', async () => {
     const user = userEvent.setup();
     render(<App />);
