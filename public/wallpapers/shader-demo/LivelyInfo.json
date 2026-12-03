@@ -1,0 +1,10 @@
+{
+  "Title": "Shader Demo",
+  "Desc": "Minimal WebGL colour pulse with a CSS fallback.",
+  "Thumbnail": "thumbnail.svg",
+  "FileName": "index.html",
+  "Author": "Lively Linux",
+  "License": "MIT",
+  "Type": "web",
+  "Badge": "shader"
+}

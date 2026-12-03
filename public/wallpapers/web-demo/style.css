@@ -1,0 +1,55 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: radial-gradient(circle at 20% 20%, #1d4e89, #0b1220 60%);
+  color: #e8edf7;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+.orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(2px);
+  animation: drift 12s ease-in-out infinite alternate;
+}
+
+.orb-a {
+  width: 38vmin;
+  height: 38vmin;
+  left: 12%;
+  top: 18%;
+  background: #4ea1ff;
+  opacity: 0.55;
+}
+
+.orb-b {
+  width: 28vmin;
+  height: 28vmin;
+  right: 14%;
+  bottom: 16%;
+  background: #7cf0d0;
+  opacity: 0.45;
+  animation-duration: 9s;
+}
+
+.label {
+  position: absolute;
+  left: 1.5rem;
+  bottom: 1.25rem;
+  margin: 0;
+  letter-spacing: 0.04em;
+}
+
+@keyframes drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(8vmin, -6vmin, 0) scale(1.12);
+  }
+}

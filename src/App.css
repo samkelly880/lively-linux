@@ -1,0 +1,152 @@
+:root {
+  color-scheme: dark;
+  --bg: #1c1c1c;
+  --surface: #2b2b2b;
+  --surface-hover: #333333;
+  --ink: #e6e6e6;
+  --muted: #9d9d9d;
+  --accent: #60cdff;
+  --border: rgba(255, 255, 255, 0.08);
+  --properties-width: 0px;
+  --gallery-width: 320px;
+  --web: #4ea1ff;
+  --shader: #b57bff;
+  --video: #ffb020;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: "Segoe UI", "Segoe UI Variable", "Inter", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.shell {
+  height: 100%;
+  display: grid;
+  grid-template-columns: var(--gallery-width) minmax(0, 1fr) var(--properties-width, 0px);
+}
+
+.gallery {
+  min-width: 0;
+  padding: 1rem 0.9rem;
+  background: color-mix(in srgb, var(--surface) 92%, black);
+  border-right: 1px solid var(--border);
+  overflow: auto;
+}
+
+.gallery h1 {
+  margin: 0 0.2rem 0.9rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.tile-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.tile {
+  width: 100%;
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.45rem;
+  border: 1px solid transparent;
+  border-radius: 0.7rem;
+  background: color-mix(in srgb, white 4%, transparent);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tile:hover {
+  background: var(--surface-hover);
+}
+
+.tile[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+.tile-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 0.45rem;
+  background: #111;
+}
+
+.tile-thumb.fallback {
+  display: grid;
+  place-items: center;
+  font-size: 0.85rem;
+}
+
+.tile-thumb.fallback.web {
+  background: #16365f;
+}
+
+.tile-thumb.fallback.shader {
+  background: #3b1d6e;
+}
+
+.tile-thumb.fallback.video {
+  background: #2a1a08;
+}
+
+.tile-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0 0.1rem 0.15rem;
+}
+
+.tile-title {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.tile-badge {
+  flex: none;
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-size: 0.7rem;
+  text-transform: lowercase;
+}
+
+.preview,
+.properties-rail {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.preview iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: #000;
+}
+
+.properties-rail {
+  padding: 0;
+  pointer-events: none;
+}

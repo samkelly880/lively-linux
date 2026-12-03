@@ -1,0 +1,88 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SELECTED_WALLPAPER_KEY } from '../storage';
+import type { WallpaperPack } from '../types';
+
+const { mockCatalog } = vi.hoisted(() => {
+  const catalog: WallpaperPack[] = [
+    {
+      id: 'shader-demo',
+      title: 'Shader Demo',
+      badge: 'shader',
+      entryUrl: '/wallpapers/shader-demo/index.html',
+      thumbnailUrl: '/wallpapers/shader-demo/thumbnail.svg',
+    },
+    {
+      id: 'video-demo',
+      title: 'Video Demo',
+      badge: 'video',
+      entryUrl: '/wallpapers/video-demo/index.html',
+      thumbnailUrl: '/wallpapers/video-demo/thumbnail.svg',
+    },
+    {
+      id: 'web-demo',
+      title: 'Web Demo',
+      badge: 'web',
+      entryUrl: '/wallpapers/web-demo/index.html',
+      thumbnailUrl: '/wallpapers/web-demo/thumbnail.svg',
+    },
+  ];
+  return { mockCatalog: catalog };
+});
+
+vi.mock('../catalog.generated.ts', () => ({
+  generatedCatalog: mockCatalog,
+}));
+
+import App from '../App';
+
+describe('gallery shell', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it('renders three tiles with titles and badges and defaults to web-demo', () => {
+    render(<App />);
+    expect(screen.getByRole('heading', { name: 'Library' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /web demo/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /shader demo/i })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /video demo/i })).toBeInTheDocument();
+    expect(screen.getByText('web')).toBeInTheDocument();
+    expect(screen.getByText('shader')).toBeInTheDocument();
+    expect(screen.getByText('video')).toBeInTheDocument();
+    const iframe = screen.getByTitle('Web Demo');
+    expect(iframe).toHaveAttribute('src', '/wallpapers/web-demo/index.html');
+    expect(iframe).toHaveAttribute('sandbox', 'allow-scripts');
+    expect(iframe.getAttribute('sandbox')).not.toContain('allow-same-origin');
+    expect(window.localStorage.getItem(SELECTED_WALLPAPER_KEY)).toBeNull();
+  });
+
+  it('applies shader-demo to the iframe and stores the selection on click', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: /shader demo/i }));
+    const iframe = screen.getByTitle('Shader Demo');
+    expect(iframe).toHaveAttribute('src', '/wallpapers/shader-demo/index.html');
+    expect(iframe).toHaveAttribute('sandbox', 'allow-scripts');
+    expect(iframe.getAttribute('sandbox')).not.toMatch(/allow-same-origin/);
+    expect(window.localStorage.getItem(SELECTED_WALLPAPER_KEY)).toBe('shader-demo');
+    expect(screen.getByRole('button', { name: /shader demo/i })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('restores a stored wallpaper on load', () => {
+    window.localStorage.setItem(SELECTED_WALLPAPER_KEY, 'video-demo');
+    render(<App />);
+    const iframe = screen.getByTitle('Video Demo');
+    expect(iframe).toHaveAttribute('src', '/wallpapers/video-demo/index.html');
+    expect(screen.getByRole('button', { name: /video demo/i })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps the properties rail collapsed', () => {
+    const { container } = render(<App />);
+    const rail = container.querySelector('[data-region="properties"]');
+    expect(rail).toHaveAttribute('data-region', 'properties');
+    expect(rail).toHaveClass('properties-rail');
+    expect(rail).toHaveAttribute('aria-hidden', 'true');
+  });
+});

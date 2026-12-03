@@ -1,0 +1,193 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { badgeFromInfo, entryUrl, resolveSelection } from './catalog';
+import { generateCatalog } from './generateCatalog';
+import type { WallpaperPack } from './types';
+
+const fixtures: Array<{ dir: string }> = [];
+
+function makeRoot(): string {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'lively-catalog-'));
+  fixtures.push({ dir: root });
+  return root;
+}
+
+function writePack(
+  root: string,
+  id: string,
+  info: Record<string, unknown>,
+  files: Record<string, string> = { 'index.html': '<!doctype html>' },
+) {
+  const dir = path.join(root, 'public', 'wallpapers', id);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, 'LivelyInfo.json'), JSON.stringify(info), 'utf8');
+  for (const [name, body] of Object.entries(files)) {
+    writeFileSync(path.join(dir, name), body, 'utf8');
+  }
+}
+
+afterEach(() => {
+  for (const fixture of fixtures.splice(0)) {
+    rmSync(fixture.dir, { recursive: true, force: true });
+  }
+});
+
+describe('badgeFromInfo', () => {
+  it('prefers Badge over Type', () => {
+    expect(badgeFromInfo({ Badge: 'shader', Type: 'web' })).toBe('shader');
+  });
+
+  it('maps string Type web, webaudio, and url to web', () => {
+    expect(badgeFromInfo({ Type: 'web' })).toBe('web');
+    expect(badgeFromInfo({ Type: 'webaudio' })).toBe('web');
+    expect(badgeFromInfo({ Type: 'url' })).toBe('web');
+  });
+
+  it('maps string Type video to video', () => {
+    expect(badgeFromInfo({ Type: 'video' })).toBe('video');
+  });
+
+  it('maps numeric WallpaperType 1 to web and 7 to video', () => {
+    expect(badgeFromInfo({ Type: 1 })).toBe('web');
+    expect(badgeFromInfo({ Type: 7 })).toBe('video');
+  });
+
+  it('maps numeric gif type 8 to a video-like badge without treating 8 as video', () => {
+    expect(badgeFromInfo({ Type: 8 })).toBe('video');
+  });
+
+  it('falls back to web for unknown types', () => {
+    expect(badgeFromInfo({ Type: 0 })).toBe('web');
+    expect(badgeFromInfo({})).toBe('web');
+  });
+});
+
+describe('entryUrl', () => {
+  it('builds iframe URLs from the pack id and FileName', () => {
+    expect(entryUrl('web-demo', 'index.html')).toBe('/wallpapers/web-demo/index.html');
+  });
+});
+
+describe('resolveSelection', () => {
+  const packs: WallpaperPack[] = [
+    { id: 'shader-demo', title: 'Shader Demo', badge: 'shader', entryUrl: '/a', thumbnailUrl: null },
+    { id: 'web-demo', title: 'Web Demo', badge: 'web', entryUrl: '/b', thumbnailUrl: null },
+  ];
+
+  it('uses a stored id when it is in the catalog', () => {
+    expect(resolveSelection(packs, 'shader-demo')).toBe('shader-demo');
+  });
+
+  it('defaults to web-demo when storage is empty or unknown', () => {
+    expect(resolveSelection(packs, null)).toBe('web-demo');
+    expect(resolveSelection(packs, 'missing')).toBe('web-demo');
+  });
+
+  it('falls back to the first pack when web-demo is absent', () => {
+    expect(resolveSelection(packs.slice(0, 1), null)).toBe('shader-demo');
+  });
+});
+
+describe('generateCatalog', () => {
+  it('scans three fixture packs, badges, and FileName entry URLs, sorted by id', () => {
+    const root = makeRoot();
+    writePack(root, 'web-demo', { Title: 'Web Demo', FileName: 'index.html', Type: 'web', Badge: 'web', Thumbnail: 'thumb.svg' }, {
+      'index.html': '<html></html>',
+      'thumb.svg': '<svg></svg>',
+    });
+    writePack(root, 'shader-demo', { Title: 'Shader Demo', FileName: 'index.html', Type: 'web', Badge: 'shader' });
+    writePack(root, 'video-demo', { Title: 'Video Demo', FileName: 'index.html', Type: 'video', Badge: 'video' });
+
+    const { packs } = generateCatalog(root);
+    expect(packs.map((pack) => pack.id)).toEqual(['shader-demo', 'video-demo', 'web-demo']);
+    expect(packs).toEqual([
+      {
+        id: 'shader-demo',
+        title: 'Shader Demo',
+        badge: 'shader',
+        entryUrl: '/wallpapers/shader-demo/index.html',
+        thumbnailUrl: null,
+      },
+      {
+        id: 'video-demo',
+        title: 'Video Demo',
+        badge: 'video',
+        entryUrl: '/wallpapers/video-demo/index.html',
+        thumbnailUrl: null,
+      },
+      {
+        id: 'web-demo',
+        title: 'Web Demo',
+        badge: 'web',
+        entryUrl: '/wallpapers/web-demo/index.html',
+        thumbnailUrl: '/wallpapers/web-demo/thumb.svg',
+      },
+    ]);
+  });
+
+  it('throws with the info path when JSON is invalid', () => {
+    const root = makeRoot();
+    const dir = path.join(root, 'public', 'wallpapers', 'broken');
+    mkdirSync(dir, { recursive: true });
+    const infoPath = path.join(dir, 'LivelyInfo.json');
+    writeFileSync(infoPath, '{not json', 'utf8');
+    expect(() => generateCatalog(root)).toThrow(`${infoPath}: invalid JSON`);
+  });
+
+  it('throws with the info path when Title or FileName is missing', () => {
+    const root = makeRoot();
+    writePack(root, 'no-title', { FileName: 'index.html' });
+    expect(() => generateCatalog(root)).toThrow(/missing required field Title/);
+
+    const root2 = makeRoot();
+    writePack(root2, 'no-file', { Title: 'Nope' });
+    expect(() => generateCatalog(root2)).toThrow(/missing required field FileName/);
+  });
+
+  it('warns when FileName or Thumbnail is missing on disk', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const root = makeRoot();
+    const dir = path.join(root, 'public', 'wallpapers', 'ghost');
+    mkdirSync(dir, { recursive: true });
+    const infoPath = path.join(dir, 'LivelyInfo.json');
+    writeFileSync(
+      infoPath,
+      JSON.stringify({ Title: 'Ghost', FileName: 'missing.html', Thumbnail: 'missing.svg' }),
+      'utf8',
+    );
+    generateCatalog(root);
+    expect(warn).toHaveBeenCalledWith(`${infoPath}: FileName "missing.html" is missing on disk`);
+    expect(warn).toHaveBeenCalledWith(`${infoPath}: Thumbnail "missing.svg" is missing on disk`);
+    warn.mockRestore();
+  });
+
+  it('writes catalog.generated.ts only when contents change', () => {
+    const root = makeRoot();
+    writePack(root, 'web-demo', { Title: 'Web Demo', FileName: 'index.html', Badge: 'web' });
+    const outputFile = path.join(root, 'src', 'catalog.generated.ts');
+    generateCatalog(root, { outputFile });
+    const first = readFileSync(outputFile, 'utf8');
+    const past = new Date('2020-01-01T00:00:00Z');
+    utimesSync(outputFile, past, past);
+    generateCatalog(root, { outputFile });
+    expect(readFileSync(outputFile, 'utf8')).toBe(first);
+    expect(statSync(outputFile).mtimeMs).toBe(past.getTime());
+    writePack(root, 'web-demo', { Title: 'Renamed', FileName: 'index.html', Badge: 'web' });
+    generateCatalog(root, { outputFile });
+    expect(readFileSync(outputFile, 'utf8')).toContain('Renamed');
+  });
+});
+
+describe('shell CSS contract', () => {
+  it('reserves a zero-width properties column', () => {
+    const cssPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'App.css');
+    const css = readFileSync(cssPath, 'utf8');
+    expect(css).toContain('--properties-width: 0px;');
+    expect(css).toContain('grid-template-columns: var(--gallery-width) minmax(0, 1fr) var(--properties-width, 0px);');
+    expect(css).toMatch(/\.properties-rail[\s\S]*pointer-events:\s*none/);
+  });
+});
+

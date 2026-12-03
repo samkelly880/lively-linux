@@ -1,0 +1,40 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: #140c22;
+  color: #f3e8ff;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.fallback {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  background: linear-gradient(140deg, #3b1d6e, #8d4dff 55%, #22d3ee);
+  animation: pulse 2.4s ease-in-out infinite alternate;
+  font-size: 1.5rem;
+}
+
+.fallback[hidden] {
+  display: none;
+}
+
+@keyframes pulse {
+  from {
+    filter: saturate(0.8) brightness(0.85);
+  }
+  to {
+    filter: saturate(1.2) brightness(1.1);
+  }
+}

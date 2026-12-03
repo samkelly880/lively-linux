@@ -1,0 +1,10 @@
+{
+  "Title": "Web Demo",
+  "Desc": "HTML and CSS motion stub for the gallery.",
+  "Thumbnail": "thumbnail.svg",
+  "FileName": "index.html",
+  "Author": "Lively Linux",
+  "License": "MIT",
+  "Type": "web",
+  "Badge": "web"
+}
