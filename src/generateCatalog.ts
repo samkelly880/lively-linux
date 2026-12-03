@@ -92,7 +92,11 @@ function assertRealPathInsidePack(
     let realTarget: string;
     try {
       realTarget = realpathSync(cursor);
-    } catch {
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT') {
+        return;
+      }
       throw new Error(`${infoPath}: ${field} "${relative}" escapes the pack folder`);
     }
     if (isOutside(realPack, realTarget)) {
