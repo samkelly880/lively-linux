@@ -7,3 +7,43 @@ Repository: https://github.com/samkelly880/lively-linux
 ```bash
 git clone https://github.com/samkelly880/lively-linux.git
 ```
+
+## Preview app
+
+The repo root is a Vite + React + TypeScript SPA. Wallpaper packs stay plain HTML, CSS, and JavaScript in their own folders.
+
+```bash
+npm install
+npm run dev          # loopback Vite on 127.0.0.1:5180
+npm run dev:site     # same server with public HMR for a TLS reverse proxy
+npm run build        # writes dist/ for a future static SPA
+npm test
+```
+
+`npm run build` produces `dist/`. That folder can later be served as a static SPA; this repo currently uses the Vite dev server for local preview.
+
+After a machine reboot, start the bound site with `local-site start lively`.
+
+## Wallpaper packs
+
+Each pack lives in `public/wallpapers/<id>/` and is served at `/wallpapers/<id>/...`.
+
+Required file: `LivelyInfo.json` using Lively field names.
+
+- Required: `Title`, `FileName`
+- Optional: `Desc`, `Thumbnail`, `Preview`, `Author`, `License`, `Type`, `Tags`, `Arguments`, `AppVersion`, `IsAbsolutePath`
+- Linux extension: `Badge` — `web`, `shader`, or `video`
+
+`Type` may be a Lively string (`web`, `video`) or numeric `WallpaperType`. Gallery badges resolve as:
+
+1. `Badge` if it is `web`, `shader`, or `video`
+2. Else string `Type` (`web` / `webaudio` / `url` → web, `video` → video)
+3. Else numeric `WallpaperType` (`1`/`2`/`3` → web, `7` → video, `8` gif → video gallery badge; unknown → web). `8` is gif, not Lively's video type.
+
+The iframe loads `/wallpapers/<id>/<FileName>`. Drop a new folder with `LivelyInfo.json` plus the entry file, then reload the app (the catalog scanner watches those info files).
+
+Stub packs:
+
+- `web-demo` — HTML/CSS motion, `Type`/`Badge` web, `FileName` `index.html`
+- `shader-demo` — tiny WebGL pulse (`Type` web, `Badge` shader)
+- `video-demo` — CSS/canvas stand-in (`Type`/`Badge` video). A later card will change `FileName` to a real video file.

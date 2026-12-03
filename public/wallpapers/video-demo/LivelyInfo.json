@@ -1,0 +1,10 @@
+{
+  "Title": "Video Demo",
+  "Desc": "CSS and canvas stand-in. LL-9 will change FileName to a real video.",
+  "Thumbnail": "thumbnail.svg",
+  "FileName": "index.html",
+  "Author": "Lively Linux",
+  "License": "MIT",
+  "Type": "video",
+  "Badge": "video"
+}

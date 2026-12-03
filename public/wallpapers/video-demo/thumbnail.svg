@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <rect width="320" height="180" fill="#2a1a08"/>
+  <rect x="40" y="36" width="28" height="108" fill="#ffb020"/>
+  <rect x="88" y="48" width="28" height="96" fill="#e8890c"/>
+  <rect x="136" y="28" width="28" height="116" fill="#ffd27a"/>
+  <polygon points="210,50 270,90 210,130" fill="#fff4d6"/>
+  <text x="16" y="164" fill="#f4f4f4" font-size="18" font-family="Segoe UI, sans-serif">Video</text>
+</svg>
