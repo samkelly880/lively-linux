@@ -273,6 +273,33 @@ describe('generateCatalog', () => {
     warn.mockRestore();
   });
 
+  it('warns when FileName or Thumbnail is a dangling symlink instead of treating it as a pack escape', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const root = makeRoot();
+    writePack(root, 'dangling', {
+      Title: 'Dangling',
+      FileName: 'missing.html',
+      Thumbnail: 'missing.svg',
+    });
+    const packDir = path.join(root, 'public', 'wallpapers', 'dangling');
+    symlinkSync(path.join(packDir, 'no-such.html'), path.join(packDir, 'missing.html'));
+    symlinkSync(path.join(packDir, 'no-such.svg'), path.join(packDir, 'missing.svg'));
+    const infoPath = path.join(packDir, 'LivelyInfo.json');
+    const { packs } = generateCatalog(root);
+    expect(warn).toHaveBeenCalledWith(`${infoPath}: FileName "missing.html" is missing on disk`);
+    expect(warn).toHaveBeenCalledWith(`${infoPath}: Thumbnail "missing.svg" is missing on disk`);
+    expect(packs).toEqual([
+      {
+        id: 'dangling',
+        title: 'Dangling',
+        badge: 'web',
+        entryUrl: '/wallpapers/dangling/missing.html',
+        thumbnailUrl: null,
+      },
+    ]);
+    warn.mockRestore();
+  });
+
   it('throws with the info path when FileName is a symlink that leaves the pack folder', () => {
     const root = makeRoot();
     writePack(root, 'linky', { Title: 'Linky', FileName: 'escape.html' });
