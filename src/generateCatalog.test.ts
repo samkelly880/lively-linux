@@ -286,6 +286,20 @@ describe('generateCatalog', () => {
     );
   });
 
+  it('throws with the info path when FileName walks a directory symlink out of the pack', () => {
+    const root = makeRoot();
+    writePack(root, 'linky-dir', { Title: 'Linky', FileName: 'sub/index.html' });
+    const packDir = path.join(root, 'public', 'wallpapers', 'linky-dir');
+    const outsideDir = path.join(root, 'outside');
+    mkdirSync(outsideDir, { recursive: true });
+    writeFileSync(path.join(outsideDir, 'index.html'), '<html>secret</html>', 'utf8');
+    symlinkSync(outsideDir, path.join(packDir, 'sub'));
+    const infoPath = path.join(packDir, 'LivelyInfo.json');
+    expect(() => generateCatalog(root)).toThrow(
+      `${infoPath}: FileName "sub/index.html" escapes the pack folder`,
+    );
+  });
+
   it('throws with the info path when Thumbnail is a symlink that leaves the pack folder', () => {
     const root = makeRoot();
     writePack(root, 'linky-thumb', { Title: 'Linky', FileName: 'index.html', Thumbnail: 'out.svg' });

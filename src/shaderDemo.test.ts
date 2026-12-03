@@ -13,7 +13,7 @@ const shaderMain = path.join(
   'main.js',
 );
 
-function runShaderDemo(canvas: object, gl: object) {
+function runShaderDemo(canvas: object) {
   const frames: FrameRequestCallback[] = [];
   vm.runInNewContext(readFileSync(shaderMain, 'utf8'), {
     document: {
@@ -95,7 +95,7 @@ describe('shader-demo main.js', () => {
     const gl = stubGl();
     const canvas = drawingCanvas(320, 180);
     canvas.getContext = () => gl;
-    const frames = runShaderDemo(canvas, gl);
+    const frames = runShaderDemo(canvas);
     expect(frames).toHaveLength(1);
     canvas.resetWrites();
     frames[0](0);
@@ -106,7 +106,7 @@ describe('shader-demo main.js', () => {
     const gl = stubGl();
     const canvas = drawingCanvas(320, 180);
     canvas.getContext = () => gl;
-    const frames = runShaderDemo(canvas, gl);
+    const frames = runShaderDemo(canvas);
     canvas.resetWrites();
     canvas.clientWidth = 640;
     canvas.clientHeight = 360;

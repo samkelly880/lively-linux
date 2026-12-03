@@ -48,8 +48,12 @@ if (!gl) {
   const resLoc = gl.getUniformLocation(program, 'uRes');
 
   function resize() {
-    canvas.width = canvas.clientWidth;
-    canvas.height = canvas.clientHeight;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(resLoc, canvas.width, canvas.height);
   }

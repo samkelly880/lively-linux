@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
@@ -53,22 +62,63 @@ function parseInfo(infoPath: string): LivelyInfo {
   return parsed as LivelyInfo;
 }
 
+function isOutside(root: string, candidate: string): boolean {
+  const rel = path.relative(root, candidate);
+  return rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
+}
+
+function assertRealPathInsidePack(
+  packRoot: string,
+  diskPath: string,
+  field: string,
+  relative: string,
+  infoPath: string,
+): void {
+  const realPack = realpathSync(packRoot);
+  const segments = path
+    .relative(packRoot, diskPath)
+    .split(path.sep)
+    .filter((segment) => segment.length > 0);
+  let cursor = packRoot;
+  for (const segment of segments) {
+    cursor = path.join(cursor, segment);
+    let st;
+    try {
+      st = lstatSync(cursor);
+    } catch {
+      return;
+    }
+    if (!st.isSymbolicLink()) continue;
+    let realTarget: string;
+    try {
+      realTarget = realpathSync(cursor);
+    } catch {
+      throw new Error(`${infoPath}: ${field} "${relative}" escapes the pack folder`);
+    }
+    if (isOutside(realPack, realTarget)) {
+      throw new Error(`${infoPath}: ${field} "${relative}" escapes the pack folder`);
+    }
+  }
+}
+
 function confinedPackPath(
   packDir: string,
   relative: string,
   field: string,
   infoPath: string,
 ): { diskPath: string; urlPath: string } {
+  const posixRelative = relative.replaceAll('\\', '/');
   const packRoot = path.resolve(packDir);
-  const diskPath = path.resolve(packRoot, relative);
-  const rel = path.relative(packRoot, diskPath);
-  if (rel.startsWith(`..${path.sep}`) || rel === '..' || path.isAbsolute(rel)) {
+  const diskPath = path.resolve(packRoot, posixRelative);
+  if (isOutside(packRoot, diskPath)) {
     throw new Error(`${infoPath}: ${field} "${relative}" escapes the pack folder`);
   }
+  const rel = path.relative(packRoot, diskPath);
   const urlPath = rel.split(path.sep).filter((segment) => segment.length > 0).join('/');
   if (!urlPath || urlPath.split('/').some((segment) => segment === '.' || segment === '..')) {
     throw new Error(`${infoPath}: ${field} "${relative}" is not a file inside the pack folder`);
   }
+  assertRealPathInsidePack(packRoot, diskPath, field, relative, infoPath);
   return { diskPath, urlPath };
 }
 
