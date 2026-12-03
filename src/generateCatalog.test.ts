@@ -1,4 +1,13 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -261,6 +270,58 @@ describe('generateCatalog', () => {
     generateCatalog(root);
     expect(warn).toHaveBeenCalledWith(`${infoPath}: FileName "missing.html" is missing on disk`);
     expect(warn).toHaveBeenCalledWith(`${infoPath}: Thumbnail "missing.svg" is missing on disk`);
+    warn.mockRestore();
+  });
+
+  it('throws with the info path when FileName is a symlink that leaves the pack folder', () => {
+    const root = makeRoot();
+    writePack(root, 'linky', { Title: 'Linky', FileName: 'escape.html' });
+    const packDir = path.join(root, 'public', 'wallpapers', 'linky');
+    const outside = path.join(root, 'secret.html');
+    writeFileSync(outside, '<html>secret</html>', 'utf8');
+    symlinkSync(outside, path.join(packDir, 'escape.html'));
+    const infoPath = path.join(packDir, 'LivelyInfo.json');
+    expect(() => generateCatalog(root)).toThrow(
+      `${infoPath}: FileName "escape.html" escapes the pack folder`,
+    );
+  });
+
+  it('throws with the info path when Thumbnail is a symlink that leaves the pack folder', () => {
+    const root = makeRoot();
+    writePack(root, 'linky-thumb', { Title: 'Linky', FileName: 'index.html', Thumbnail: 'out.svg' });
+    const packDir = path.join(root, 'public', 'wallpapers', 'linky-thumb');
+    const outside = path.join(root, 'secret.svg');
+    writeFileSync(outside, '<svg></svg>', 'utf8');
+    symlinkSync(outside, path.join(packDir, 'out.svg'));
+    const infoPath = path.join(packDir, 'LivelyInfo.json');
+    expect(() => generateCatalog(root)).toThrow(
+      `${infoPath}: Thumbnail "out.svg" escapes the pack folder`,
+    );
+  });
+
+  it('treats backslash FileName as a nested pack path matching the published URL', () => {
+    const root = makeRoot();
+    writePack(
+      root,
+      'winpath',
+      { Title: 'Win', FileName: 'sub\\index.html', Thumbnail: 'art\\thumb.svg' },
+      {
+        'sub/index.html': '<html></html>',
+        'art/thumb.svg': '<svg></svg>',
+      },
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { packs } = generateCatalog(root);
+    expect(warn).not.toHaveBeenCalled();
+    expect(packs).toEqual([
+      {
+        id: 'winpath',
+        title: 'Win',
+        badge: 'web',
+        entryUrl: '/wallpapers/winpath/sub/index.html',
+        thumbnailUrl: '/wallpapers/winpath/art/thumb.svg',
+      },
+    ]);
     warn.mockRestore();
   });
 
