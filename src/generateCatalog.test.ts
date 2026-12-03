@@ -170,6 +170,37 @@ describe('generateCatalog', () => {
     );
   });
 
+  it('throws with the info path when FileName is an absolute path', () => {
+    const root = makeRoot();
+    writePack(root, 'abs', { Title: 'Abs', FileName: '/tmp/outside.html' });
+    const infoPath = path.join(root, 'public', 'wallpapers', 'abs', 'LivelyInfo.json');
+    expect(() => generateCatalog(root)).toThrow(
+      `${infoPath}: FileName "/tmp/outside.html" escapes the pack folder`,
+    );
+  });
+
+  it('percent-encodes spaces in published pack URLs', () => {
+    const root = makeRoot();
+    writePack(
+      root,
+      'spaced pack',
+      { Title: 'Spaced', FileName: 'my file.html', Thumbnail: 'thumb nail.svg' },
+      {
+        'my file.html': '<html></html>',
+        'thumb nail.svg': '<svg></svg>',
+      },
+    );
+    expect(generateCatalog(root).packs).toEqual([
+      {
+        id: 'spaced pack',
+        title: 'Spaced',
+        badge: 'web',
+        entryUrl: '/wallpapers/spaced%20pack/my%20file.html',
+        thumbnailUrl: '/wallpapers/spaced%20pack/thumb%20nail.svg',
+      },
+    ]);
+  });
+
   it('throws with the info path when Thumbnail escapes the pack folder', () => {
     const root = makeRoot();
     writePack(root, 'escape-thumb', {
