@@ -300,6 +300,25 @@ describe('generateCatalog', () => {
     );
   });
 
+  it('throws with the info path when the pack directory is a symlink that leaves the wallpapers folder', () => {
+    const root = makeRoot();
+    const outsideDir = path.join(root, 'outside-pack');
+    mkdirSync(outsideDir, { recursive: true });
+    writeFileSync(
+      path.join(outsideDir, 'LivelyInfo.json'),
+      JSON.stringify({ Title: 'Outside', FileName: 'index.html' }),
+      'utf8',
+    );
+    writeFileSync(path.join(outsideDir, 'index.html'), '<html>secret</html>', 'utf8');
+    const wallpapers = path.join(root, 'public', 'wallpapers');
+    mkdirSync(wallpapers, { recursive: true });
+    symlinkSync(outsideDir, path.join(wallpapers, 'linked-pack'));
+    const infoPath = path.join(wallpapers, 'linked-pack', 'LivelyInfo.json');
+    expect(() => generateCatalog(root)).toThrow(
+      `${infoPath}: pack directory escapes the wallpapers folder`,
+    );
+  });
+
   it('throws with the info path when Thumbnail is a symlink that leaves the pack folder', () => {
     const root = makeRoot();
     writePack(root, 'linky-thumb', { Title: 'Linky', FileName: 'index.html', Thumbnail: 'out.svg' });

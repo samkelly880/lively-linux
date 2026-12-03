@@ -29,7 +29,7 @@ function runShaderDemo(canvas: object) {
   return frames;
 }
 
-function drawingCanvas(width: number, height: number) {
+function drawingCanvas(width: number, height: number, onResize?: (axis: string) => void) {
   let bufferWidth = width;
   let bufferHeight = height;
   let widthWrites = 0;
@@ -43,6 +43,7 @@ function drawingCanvas(width: number, height: number) {
     set width(value: number) {
       widthWrites += 1;
       bufferWidth = value;
+      onResize?.('width');
     },
     get height() {
       return bufferHeight;
@@ -61,7 +62,10 @@ function drawingCanvas(width: number, height: number) {
   };
 }
 
-function stubGl() {
+function stubGl(log?: string[]) {
+  const push = (name: string) => {
+    if (log) log.push(name);
+  };
   return {
     VERTEX_SHADER: 1,
     FRAGMENT_SHADER: 2,
@@ -75,18 +79,28 @@ function stubGl() {
     createProgram: () => ({}),
     attachShader() {},
     linkProgram() {},
-    useProgram() {},
+    useProgram() {
+      push('useProgram');
+    },
     createBuffer: () => ({}),
-    bindBuffer() {},
+    bindBuffer() {
+      push('bindBuffer');
+    },
     bufferData() {},
     getAttribLocation: () => 0,
-    enableVertexAttribArray() {},
-    vertexAttribPointer() {},
+    enableVertexAttribArray() {
+      push('enableVertexAttribArray');
+    },
+    vertexAttribPointer() {
+      push('vertexAttribPointer');
+    },
     getUniformLocation: () => ({}),
     viewport() {},
     uniform2f() {},
     uniform1f() {},
-    drawArrays() {},
+    drawArrays() {
+      push('drawArrays');
+    },
   };
 }
 
@@ -115,5 +129,29 @@ describe('shader-demo main.js', () => {
     canvas.resetWrites();
     frames[frames.length - 1](32);
     expect(canvas.writes()).toEqual({ widthWrites: 0, heightWrites: 0 });
+  });
+
+  it('rebinds the WebGL program after the first frame assigns canvas.width', () => {
+    const log: string[] = [];
+    const gl = stubGl(log);
+    const canvas = drawingCanvas(300, 150, (axis) => log.push(axis));
+    canvas.clientWidth = 640;
+    canvas.clientHeight = 360;
+    canvas.getContext = () => gl;
+    const frames = runShaderDemo(canvas);
+    log.length = 0;
+    frames[0](0);
+    expect(canvas.writes()).toEqual({ widthWrites: 1, heightWrites: 1 });
+    const resizeAt = log.indexOf('width');
+    const useAt = log.lastIndexOf('useProgram');
+    const bindAt = log.lastIndexOf('bindBuffer');
+    const attribAt = log.lastIndexOf('vertexAttribPointer');
+    const drawAt = log.lastIndexOf('drawArrays');
+    expect(resizeAt).toBeGreaterThanOrEqual(0);
+    expect(useAt).toBeGreaterThan(resizeAt);
+    expect(bindAt).toBeGreaterThan(resizeAt);
+    expect(attribAt).toBeGreaterThan(resizeAt);
+    expect(drawAt).toBeGreaterThan(useAt);
+    expect(drawAt).toBeGreaterThan(attribAt);
   });
 });
