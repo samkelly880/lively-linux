@@ -491,6 +491,21 @@ describe('generateCatalog', () => {
     );
   });
 
+  it('throws with the properties path when LivelyProperties.json is a symlink onto a shared inode', () => {
+    const root = makeRoot();
+    writePack(root, 'props-shared-link', { Title: 'Props', FileName: 'index.html' });
+    const packDir = path.join(root, 'public', 'wallpapers', 'props-shared-link');
+    const outside = path.join(root, 'secret-props.json');
+    writeFileSync(outside, JSON.stringify({ leaked: { type: 'text', value: 'outside' } }), 'utf8');
+    const alias = path.join(packDir, 'shared-props.json');
+    linkSync(outside, alias);
+    const propertiesPath = path.join(packDir, 'LivelyProperties.json');
+    symlinkSync(alias, propertiesPath);
+    expect(() => generateCatalog(root)).toThrow(
+      `${propertiesPath}: LivelyProperties.json escapes the pack folder`,
+    );
+  });
+
   it('throws with the info path when LivelyInfo.json is a hard link that leaves the pack folder', () => {
     const root = makeRoot();
     const packDir = path.join(root, 'public', 'wallpapers', 'info-hard');
@@ -514,6 +529,22 @@ describe('generateCatalog', () => {
     writeFileSync(outside, JSON.stringify({ Title: 'Leaked', FileName: 'index.html' }), 'utf8');
     const infoPath = path.join(packDir, 'LivelyInfo.json');
     symlinkSync(outside, infoPath);
+    expect(() => generateCatalog(root)).toThrow(
+      `${infoPath}: LivelyInfo.json escapes the pack folder`,
+    );
+  });
+
+  it('throws with the info path when LivelyInfo.json is a symlink onto a shared inode', () => {
+    const root = makeRoot();
+    const packDir = path.join(root, 'public', 'wallpapers', 'info-shared-link');
+    mkdirSync(packDir, { recursive: true });
+    writeFileSync(path.join(packDir, 'index.html'), '<html></html>', 'utf8');
+    const outside = path.join(root, 'secret-info.json');
+    writeFileSync(outside, JSON.stringify({ Title: 'Leaked', FileName: 'index.html' }), 'utf8');
+    const alias = path.join(packDir, 'shared-info.json');
+    linkSync(outside, alias);
+    const infoPath = path.join(packDir, 'LivelyInfo.json');
+    symlinkSync(alias, infoPath);
     expect(() => generateCatalog(root)).toThrow(
       `${infoPath}: LivelyInfo.json escapes the pack folder`,
     );

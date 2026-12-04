@@ -73,6 +73,21 @@ describe('resolveWallpaperHtmlFile', () => {
     });
   });
 
+  it('refuses a file symlink onto a shared inode', () => {
+    const root = makeDir();
+    const secret = path.join(root, 'secret.html');
+    const wallpapers = path.join(root, 'wallpapers');
+    mkdirSync(path.join(wallpapers, 'pack'), { recursive: true });
+    writeFileSync(secret, '<html>secret</html>', 'utf8');
+    const alias = path.join(wallpapers, 'pack', 'shared.html');
+    linkSync(secret, alias);
+    symlinkSync(alias, path.join(wallpapers, 'pack', 'index.html'));
+    expect(resolveWallpaperHtmlFile(wallpapers, '/wallpapers/pack/index.html')).toEqual({
+      ok: false,
+      status: 400,
+    });
+  });
+
   it('refuses a directory symlink that leaves the wallpapers root', () => {
     const root = makeDir();
     const outside = path.join(root, 'outside');
@@ -188,6 +203,39 @@ describe('createWallpaperHtmlMiddleware', () => {
     const wallpapers = path.join(root, 'wallpapers');
     mkdirSync(path.join(wallpapers, 'pack'), { recursive: true });
     symlinkSync(secret, path.join(wallpapers, 'pack', 'index.html'));
+    const middleware = createWallpaperHtmlMiddleware(wallpapers);
+    let status = 0;
+    let body = '';
+    let nextCalled = false;
+    const res = {
+      statusCode: 0,
+      setHeader() {},
+      end(payload?: string) {
+        status = this.statusCode;
+        body = payload ?? '';
+      },
+    };
+    middleware(
+      { method: 'GET', url: '/wallpapers/pack/index.html' } as never,
+      res as never,
+      () => {
+        nextCalled = true;
+      },
+    );
+    expect(status).toBe(400);
+    expect(body).toBe('');
+    expect(nextCalled).toBe(false);
+  });
+
+  it('responds 400 for a wallpaper HTML symlink onto a shared inode', () => {
+    const root = makeDir();
+    const secret = path.join(root, 'secret.html');
+    writeFileSync(secret, '<html>secret</html>', 'utf8');
+    const wallpapers = path.join(root, 'wallpapers');
+    mkdirSync(path.join(wallpapers, 'pack'), { recursive: true });
+    const alias = path.join(wallpapers, 'pack', 'shared.html');
+    linkSync(secret, alias);
+    symlinkSync(alias, path.join(wallpapers, 'pack', 'index.html'));
     const middleware = createWallpaperHtmlMiddleware(wallpapers);
     let status = 0;
     let body = '';

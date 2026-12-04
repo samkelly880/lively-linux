@@ -89,6 +89,10 @@ function isOutside(root: string, candidate: string): boolean {
   return rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
 }
 
+function isSharedFile(st: { isFile(): boolean; nlink: number }): boolean {
+  return st.isFile() && st.nlink > 1;
+}
+
 function assertResolvedInsidePack(
   packRoot: string,
   diskPath: string,
@@ -109,7 +113,7 @@ function assertResolvedInsidePack(
     } catch {
       return;
     }
-    if (st.isFile() && st.nlink > 1) {
+    if (isSharedFile(st)) {
       throw new Error(`${errorPath}: ${label} escapes the pack folder`);
     }
     if (!st.isSymbolicLink()) continue;
@@ -124,6 +128,15 @@ function assertResolvedInsidePack(
       throw new Error(`${errorPath}: ${label} escapes the pack folder`);
     }
     if (isOutside(realPack, realTarget)) {
+      throw new Error(`${errorPath}: ${label} escapes the pack folder`);
+    }
+    let realSt;
+    try {
+      realSt = lstatSync(realTarget);
+    } catch {
+      return;
+    }
+    if (isSharedFile(realSt)) {
       throw new Error(`${errorPath}: ${label} escapes the pack folder`);
     }
   }

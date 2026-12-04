@@ -84,6 +84,13 @@ function realpathInside(root: string, diskPath: string): 'inside' | 'outside' | 
       return 'outside';
     }
     if (isOutside(realRoot, realTarget)) return 'outside';
+    let realSt;
+    try {
+      realSt = lstatSync(realTarget);
+    } catch {
+      return 'missing';
+    }
+    if (isSharedFile(realSt)) return 'outside';
   }
   return 'inside';
 }
