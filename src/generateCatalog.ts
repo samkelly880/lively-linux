@@ -109,6 +109,9 @@ function assertResolvedInsidePack(
     } catch {
       return;
     }
+    if (st.isFile() && st.nlink > 1) {
+      throw new Error(`${errorPath}: ${label} escapes the pack folder`);
+    }
     if (!st.isSymbolicLink()) continue;
     let realTarget: string;
     try {

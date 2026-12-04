@@ -138,7 +138,7 @@ describe('waitForWallpaperReady', () => {
       new MessageEvent('message', { data: { lively: 2, type: 'ready' }, source: contentWindow }),
     );
     vi.advanceTimersByTime(999);
-    let settled: 'ready' | 'timeout' | undefined;
+    let settled: 'ready' | 'timeout' | 'abort' | undefined;
     void promise.then((value) => {
       settled = value;
     });
@@ -159,7 +159,7 @@ describe('waitForWallpaperReady', () => {
     await expect(promise).resolves.toBe('timeout');
   });
 
-  it('abort does not resolve ready or timeout', async () => {
+  it('abort resolves abort and ignores a later ready or timeout', async () => {
     vi.useFakeTimers();
     const contentWindow = {} as Window;
     const abort = new AbortController();
@@ -169,13 +169,23 @@ describe('waitForWallpaperReady', () => {
     });
     startTimeout();
     abort.abort();
-    let settled = false;
-    void promise.then(() => {
-      settled = true;
-    });
+    await expect(promise).resolves.toBe('abort');
     dispatchReady(contentWindow);
     vi.advanceTimersByTime(5000);
-    await Promise.resolve();
-    expect(settled).toBe(false);
+    await expect(promise).resolves.toBe('abort');
+  });
+
+  it('already-aborted signal resolves abort without listening', async () => {
+    const contentWindow = {} as Window;
+    const abort = new AbortController();
+    abort.abort();
+    const { promise, startTimeout } = waitForWallpaperReady({
+      contentWindow,
+      signal: abort.signal,
+    });
+    startTimeout();
+    await expect(promise).resolves.toBe('abort');
+    dispatchReady(contentWindow);
+    await expect(promise).resolves.toBe('abort');
   });
 });

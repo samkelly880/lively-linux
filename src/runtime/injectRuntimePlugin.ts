@@ -4,7 +4,9 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
@@ -23,6 +25,28 @@ function isDirectory(filePath: string): boolean {
 function isOutside(root: string, candidate: string): boolean {
   const rel = path.relative(root, candidate);
   return rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
+}
+
+function isSharedFile(st: { isFile(): boolean; nlink: number }): boolean {
+  return st.isFile() && st.nlink > 1;
+}
+
+function writeFileReplace(file: string, contents: string): void {
+  const tmp = path.join(
+    path.dirname(file),
+    `.lively-inject-${process.pid}-${Math.random().toString(16).slice(2)}.tmp`,
+  );
+  try {
+    writeFileSync(tmp, contents, 'utf8');
+    renameSync(tmp, file);
+  } catch (error) {
+    try {
+      unlinkSync(tmp);
+    } catch {
+      // the tmp file may never have been created
+    }
+    throw error;
+  }
 }
 
 function realpathInside(root: string, diskPath: string): 'inside' | 'outside' | 'missing' {
@@ -49,6 +73,7 @@ function realpathInside(root: string, diskPath: string): 'inside' | 'outside' | 
     } catch {
       return 'missing';
     }
+    if (isSharedFile(st)) return 'outside';
     if (!st.isSymbolicLink()) continue;
     let realTarget: string;
     try {
@@ -96,7 +121,7 @@ export function listHtmlFiles(dir: string, root = dir, visited = new Set<string>
     } catch {
       continue;
     }
-    if (child.isSymbolicLink()) continue;
+    if (child.isSymbolicLink() || isSharedFile(child)) continue;
     if (child.isDirectory()) {
       out.push(...listHtmlFiles(full, realRoot, visited));
     } else if (name.toLowerCase().endsWith('.html')) {
@@ -144,7 +169,7 @@ export function injectRuntimeIntoDist(outDir: string): { rewritten: number } {
   for (const file of files) {
     const html = readFileSync(file, 'utf8');
     const next = injectLivelyRuntime(html);
-    if (next !== html) writeFileSync(file, next, 'utf8');
+    if (next !== html) writeFileReplace(file, next);
   }
   return { rewritten: files.length };
 }

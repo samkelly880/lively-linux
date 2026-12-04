@@ -1,4 +1,5 @@
 import {
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -464,6 +465,19 @@ describe('generateCatalog', () => {
     expect(() => generateCatalog(root)).toThrow(`${propertiesPath}: invalid JSON`);
   });
 
+  it('throws with the properties path when LivelyProperties.json is a hard link that leaves the pack folder', () => {
+    const root = makeRoot();
+    writePack(root, 'props-hard', { Title: 'Props', FileName: 'index.html' });
+    const packDir = path.join(root, 'public', 'wallpapers', 'props-hard');
+    const outside = path.join(root, 'secret-props.json');
+    writeFileSync(outside, JSON.stringify({ leaked: { type: 'text', value: 'outside' } }), 'utf8');
+    const propertiesPath = path.join(packDir, 'LivelyProperties.json');
+    linkSync(outside, propertiesPath);
+    expect(() => generateCatalog(root)).toThrow(
+      `${propertiesPath}: LivelyProperties.json escapes the pack folder`,
+    );
+  });
+
   it('throws with the properties path when LivelyProperties.json is a symlink that leaves the pack folder', () => {
     const root = makeRoot();
     writePack(root, 'props-link', { Title: 'Props', FileName: 'index.html' });
@@ -474,6 +488,20 @@ describe('generateCatalog', () => {
     symlinkSync(outside, propertiesPath);
     expect(() => generateCatalog(root)).toThrow(
       `${propertiesPath}: LivelyProperties.json escapes the pack folder`,
+    );
+  });
+
+  it('throws with the info path when LivelyInfo.json is a hard link that leaves the pack folder', () => {
+    const root = makeRoot();
+    const packDir = path.join(root, 'public', 'wallpapers', 'info-hard');
+    mkdirSync(packDir, { recursive: true });
+    writeFileSync(path.join(packDir, 'index.html'), '<html></html>', 'utf8');
+    const outside = path.join(root, 'secret-info.json');
+    writeFileSync(outside, JSON.stringify({ Title: 'Leaked', FileName: 'index.html' }), 'utf8');
+    const infoPath = path.join(packDir, 'LivelyInfo.json');
+    linkSync(outside, infoPath);
+    expect(() => generateCatalog(root)).toThrow(
+      `${infoPath}: LivelyInfo.json escapes the pack folder`,
     );
   });
 

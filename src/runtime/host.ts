@@ -60,7 +60,7 @@ export interface WaitForWallpaperReadyOptions {
 }
 
 export interface WallpaperReadyHandle {
-  promise: Promise<'ready' | 'timeout'>;
+  promise: Promise<'ready' | 'timeout' | 'abort'>;
   startTimeout: () => void;
 }
 
@@ -73,13 +73,13 @@ export function waitForWallpaperReady(
 
   let settled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let resolveDone: (value: 'ready' | 'timeout') => void = () => {};
+  let resolveDone: (value: 'ready' | 'timeout' | 'abort') => void = () => {};
 
-  const promise = new Promise<'ready' | 'timeout'>((resolve) => {
+  const promise = new Promise<'ready' | 'timeout' | 'abort'>((resolve) => {
     resolveDone = resolve;
   });
 
-  const finish = (value: 'ready' | 'timeout') => {
+  const finish = (value: 'ready' | 'timeout' | 'abort') => {
     if (settled) return;
     settled = true;
     if (timer !== undefined) clearTimeout(timer);
@@ -99,18 +99,14 @@ export function waitForWallpaperReady(
   };
 
   if (signal?.aborted) {
-    window.removeEventListener('message', onMessage);
-    return { promise: new Promise(() => {}), startTimeout: () => {} };
+    return { promise: Promise.resolve('abort'), startTimeout: () => {} };
   }
 
   window.addEventListener('message', onMessage);
   signal?.addEventListener(
     'abort',
     () => {
-      if (settled) return;
-      settled = true;
-      if (timer !== undefined) clearTimeout(timer);
-      window.removeEventListener('message', onMessage);
+      finish('abort');
     },
     { once: true },
   );
