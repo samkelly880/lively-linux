@@ -58,6 +58,16 @@ export function thumbnailUrl(id: string, thumbnail: string | null): string | nul
   return thumbnail ? encodePackAssetUrl(id, thumbnail) : null;
 }
 
+export function parseAudioEnabled(info: LivelyInfo): boolean {
+  if (typeof info.Arguments === 'string') {
+    const tokens = info.Arguments.trim().split(/\s+/).filter((token) => token.length > 0);
+    if (tokens.includes('--audio')) return true;
+  }
+  if (typeof info.Type === 'string' && info.Type.toLowerCase() === 'webaudio') return true;
+  if (typeof info.Type === 'number' && info.Type === 2) return true;
+  return false;
+}
+
 export function resolveSelection(
   packs: readonly WallpaperPack[],
   storedId: string | null,

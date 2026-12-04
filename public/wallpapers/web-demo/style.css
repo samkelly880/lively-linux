@@ -4,6 +4,14 @@ body {
   margin: 0;
 }
 
+:root {
+  --web-demo-accent: #4ea1ff;
+  --web-demo-duration-a: 12s;
+  --web-demo-duration-b: 9s;
+  --web-demo-follow-x: 0px;
+  --web-demo-follow-y: 0px;
+}
+
 body {
   overflow: hidden;
   background: radial-gradient(circle at 20% 20%, #1d4e89, #0b1220 60%);
@@ -15,7 +23,8 @@ body {
   position: absolute;
   border-radius: 50%;
   filter: blur(2px);
-  animation: drift 12s ease-in-out infinite alternate;
+  animation: drift var(--web-demo-duration-a) ease-in-out infinite alternate;
+  translate: var(--web-demo-follow-x) var(--web-demo-follow-y);
 }
 
 .orb-a {
@@ -23,7 +32,7 @@ body {
   height: 38vmin;
   left: 12%;
   top: 18%;
-  background: #4ea1ff;
+  background: var(--web-demo-accent);
   opacity: 0.55;
 }
 
@@ -34,7 +43,7 @@ body {
   bottom: 16%;
   background: #7cf0d0;
   opacity: 0.45;
-  animation-duration: 9s;
+  animation-duration: var(--web-demo-duration-b);
 }
 
 .label {

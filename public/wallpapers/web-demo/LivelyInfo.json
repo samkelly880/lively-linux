@@ -1,6 +1,6 @@
 {
   "Title": "Web Demo",
-  "Desc": "HTML and CSS motion stub for the gallery.",
+  "Desc": "HTML and CSS orbs that follow the pointer and react to speed and accent properties.",
   "Thumbnail": "thumbnail.svg",
   "FileName": "index.html",
   "Author": "Lively Linux",

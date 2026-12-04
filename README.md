@@ -40,13 +40,27 @@ Required file: `LivelyInfo.json` using Lively field names.
 2. Else string `Type` (`web` / `webaudio` / `url` → web, `video` → video)
 3. Else numeric `WallpaperType` (`1`/`2`/`3` → web, `7` → video, `8` gif → video gallery badge; unknown → web). `8` is gif, not Lively's video type.
 
-The iframe loads `/wallpapers/<id>/<FileName>`. Drop a new folder with `LivelyInfo.json` plus the entry file, then reload the app (the catalog scanner watches those info files).
+The iframe loads `/wallpapers/<id>/<FileName>` with `sandbox="allow-scripts"` only (unique origin). The preview injects `/lively-runtime.js` at Vite serve time and into `dist/wallpapers/**/*.html` on `npm run build`. Pack folders on disk stay valid Lively zips: do not add that script tag to `index.html`.
+
+Authors define Lively globals on the wallpaper window. They do not speak `postMessage`.
+
+- `livelyPropertyListener(name, value)` — property updates, including boot defaults
+- `livelyMouseMove(x, y)` — Linux helper, CSS pixels from the wallpaper viewport (optional)
+- `livelyAudioListener(bands)` — 128 numbers, opt-in only (optional)
+
+`LivelyProperties.json` is optional. A missing file is an empty schema. Invalid JSON or a non-object fails catalog generation (and therefore `npm test` / `npm run build`).
+
+Audio is opt-in when `Arguments` contains the exact token `--audio`, or when `Type` is `webaudio` / numeric `2`. The preview does not capture microphone or tab audio yet.
+
+Classic scripts only: `type=module` packs are unsupported in this unique-origin iframe.
+
+The iframe loads `/wallpapers/<id>/<FileName>`. Drop a new folder with `LivelyInfo.json` plus the entry file (and optional `LivelyProperties.json`), then reload the app (the catalog scanner watches those info and properties files).
 
 A cold load (empty `localStorage`) selects `fluid`. A stored `lively.selectedWallpaper` id still wins when that pack exists.
 
 Packs:
 
 - `fluid` — pointer-stirred WebGL fluid (MIT, Pavel Dobryakov), `Type`/`Badge` web, default selection
-- `web-demo` — HTML/CSS motion, `Type`/`Badge` web, `FileName` `index.html`
+- `web-demo` — HTML/CSS orbs that follow the pointer and honour speed / accent properties, `Type`/`Badge` web, `FileName` `index.html`
 - `shader-demo` — Nebula, a WebGL deep-space wallpaper with a pointer gravity well (`Type` web, `Badge` shader)
 - `video-demo` — CSS/canvas stand-in (`Type`/`Badge` video). A later card will change `FileName` to a real video file.

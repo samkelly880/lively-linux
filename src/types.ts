@@ -16,10 +16,16 @@ export interface LivelyInfo {
   IsAbsolutePath?: unknown;
 }
 
+export type LivelyPropertyEntry = Record<string, unknown>;
+
+export type LivelyPropertiesSchema = Record<string, LivelyPropertyEntry>;
+
 export interface WallpaperPack {
   id: string;
   title: string;
   badge: WallpaperBadge;
   entryUrl: string;
   thumbnailUrl: string | null;
+  properties: LivelyPropertiesSchema;
+  audioEnabled: boolean;
 }
