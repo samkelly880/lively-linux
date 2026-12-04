@@ -1,0 +1,10 @@
+{
+  "Title": "Fluid",
+  "Desc": "Rainbow oil-on-water fluid stirred by the pointer.",
+  "Thumbnail": "thumbnail.svg",
+  "FileName": "index.html",
+  "Author": "Pavel Dobryakov",
+  "License": "MIT",
+  "Type": "web",
+  "Badge": "web"
+}

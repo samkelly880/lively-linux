@@ -1,0 +1,18 @@
+{
+  "speed": {
+    "type": "slider",
+    "text": "Speed",
+    "value": 1,
+    "min": 0.2,
+    "max": 2,
+    "step": 0.1
+  },
+  "colorIntensity": {
+    "type": "slider",
+    "text": "Colour intensity",
+    "value": 0.8,
+    "min": 0,
+    "max": 1,
+    "step": 0.05
+  }
+}
