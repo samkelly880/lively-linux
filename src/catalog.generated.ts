@@ -10,7 +10,7 @@ export const generatedCatalog: WallpaperPack[] = [
   },
   {
     "id": "shader-demo",
-    "title": "Shader Demo",
+    "title": "Nebula",
     "badge": "shader",
     "entryUrl": "/wallpapers/shader-demo/index.html",
     "thumbnailUrl": "/wallpapers/shader-demo/thumbnail.svg"
