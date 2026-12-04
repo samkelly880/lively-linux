@@ -48,5 +48,5 @@ Packs:
 
 - `fluid` — pointer-stirred WebGL fluid (MIT, Pavel Dobryakov), `Type`/`Badge` web, default selection
 - `web-demo` — HTML/CSS motion, `Type`/`Badge` web, `FileName` `index.html`
-- `shader-demo` — tiny WebGL pulse (`Type` web, `Badge` shader)
+- `shader-demo` — Nebula, a WebGL deep-space wallpaper with a pointer gravity well (`Type` web, `Badge` shader)
 - `video-demo` — CSS/canvas stand-in (`Type`/`Badge` video). A later card will change `FileName` to a real video file.

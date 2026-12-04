@@ -143,6 +143,7 @@
   };
 
   var rafId = 0;
+  var hasLastNow = false;
 
   function resize() {
     var size = shaderBackingStoreSize(
@@ -180,9 +181,10 @@
     rafId = 0;
     if (shouldPauseShader(document.visibilityState)) return;
     var dt = 0;
-    if (state.lastNow) {
+    if (hasLastNow) {
       dt = capShaderDt((now - state.lastNow) / 1000);
     }
+    hasLastNow = true;
     state.lastNow = now;
     resize();
     tickShaderClock(state, dt);
@@ -201,6 +203,7 @@
       return;
     }
     state.lastNow = 0;
+    hasLastNow = false;
     scheduleFrame();
   });
 

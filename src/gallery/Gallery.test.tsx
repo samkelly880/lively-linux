@@ -15,7 +15,7 @@ const { mockCatalog } = vi.hoisted(() => {
     },
     {
       id: 'shader-demo',
-      title: 'Shader Demo',
+      title: 'Nebula',
       badge: 'shader',
       entryUrl: '/wallpapers/shader-demo/index.html',
       thumbnailUrl: '/wallpapers/shader-demo/thumbnail.svg',
@@ -54,7 +54,7 @@ describe('gallery shell', () => {
     expect(screen.getByRole('heading', { name: 'Library' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^fluid/i })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: /web demo/i })).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('button', { name: /shader demo/i })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /nebula/i })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: /video demo/i })).toBeInTheDocument();
     expect(screen.getAllByText('web')).toHaveLength(2);
     expect(screen.getByText('shader')).toBeInTheDocument();
@@ -72,22 +72,22 @@ describe('gallery shell', () => {
       throw new DOMException('The operation is insecure.', 'SecurityError');
     });
     render(<App />);
-    await user.click(screen.getByRole('button', { name: /shader demo/i }));
-    expect(screen.getByTitle('Shader Demo')).toHaveAttribute('src', '/wallpapers/shader-demo/index.html');
-    expect(screen.getByRole('button', { name: /shader demo/i })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: /nebula/i }));
+    expect(screen.getByTitle('Nebula')).toHaveAttribute('src', '/wallpapers/shader-demo/index.html');
+    expect(screen.getByRole('button', { name: /nebula/i })).toHaveAttribute('aria-pressed', 'true');
     setItem.mockRestore();
   });
 
   it('applies shader-demo to the iframe and stores the selection on click', async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole('button', { name: /shader demo/i }));
-    const iframe = screen.getByTitle('Shader Demo');
+    await user.click(screen.getByRole('button', { name: /nebula/i }));
+    const iframe = screen.getByTitle('Nebula');
     expect(iframe).toHaveAttribute('src', '/wallpapers/shader-demo/index.html');
     expect(iframe).toHaveAttribute('sandbox', 'allow-scripts');
     expect(iframe.getAttribute('sandbox')).not.toMatch(/allow-same-origin/);
     expect(window.localStorage.getItem(SELECTED_WALLPAPER_KEY)).toBe('shader-demo');
-    expect(screen.getByRole('button', { name: /shader demo/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /nebula/i })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('restores a stored wallpaper on load', () => {
