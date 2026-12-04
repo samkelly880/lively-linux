@@ -95,6 +95,7 @@ describe('entryUrl', () => {
 
 describe('resolveSelection', () => {
   const packs: WallpaperPack[] = [
+    { id: 'fluid', title: 'Fluid', badge: 'web', entryUrl: '/f', thumbnailUrl: null },
     { id: 'shader-demo', title: 'Shader Demo', badge: 'shader', entryUrl: '/a', thumbnailUrl: null },
     { id: 'web-demo', title: 'Web Demo', badge: 'web', entryUrl: '/b', thumbnailUrl: null },
   ];
@@ -103,13 +104,13 @@ describe('resolveSelection', () => {
     expect(resolveSelection(packs, 'shader-demo')).toBe('shader-demo');
   });
 
-  it('defaults to web-demo when storage is empty or unknown', () => {
-    expect(resolveSelection(packs, null)).toBe('web-demo');
-    expect(resolveSelection(packs, 'missing')).toBe('web-demo');
+  it('defaults to fluid when storage is empty or unknown', () => {
+    expect(resolveSelection(packs, null)).toBe('fluid');
+    expect(resolveSelection(packs, 'missing')).toBe('fluid');
   });
 
-  it('falls back to the first pack when web-demo is absent', () => {
-    expect(resolveSelection(packs.slice(0, 1), null)).toBe('shader-demo');
+  it('falls back to the first pack when the default id is absent', () => {
+    expect(resolveSelection(packs.slice(1, 2), null)).toBe('shader-demo');
   });
 });
 

@@ -42,8 +42,11 @@ Required file: `LivelyInfo.json` using Lively field names.
 
 The iframe loads `/wallpapers/<id>/<FileName>`. Drop a new folder with `LivelyInfo.json` plus the entry file, then reload the app (the catalog scanner watches those info files).
 
-Stub packs:
+A cold load (empty `localStorage`) selects `fluid`. A stored `lively.selectedWallpaper` id still wins when that pack exists.
 
+Packs:
+
+- `fluid` — pointer-stirred WebGL fluid (MIT, Pavel Dobryakov), `Type`/`Badge` web, default selection
 - `web-demo` — HTML/CSS motion, `Type`/`Badge` web, `FileName` `index.html`
 - `shader-demo` — tiny WebGL pulse (`Type` web, `Badge` shader)
 - `video-demo` — CSS/canvas stand-in (`Type`/`Badge` video). A later card will change `FileName` to a real video file.
