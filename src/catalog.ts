@@ -1,7 +1,7 @@
 import { generatedCatalog } from './catalog.generated.ts';
 import type { LivelyInfo, WallpaperBadge, WallpaperPack } from './types.ts';
 
-export const DEFAULT_WALLPAPER_ID = 'web-demo';
+export const DEFAULT_WALLPAPER_ID = 'fluid';
 
 const BADGES = new Set<WallpaperBadge>(['web', 'shader', 'video']);
 

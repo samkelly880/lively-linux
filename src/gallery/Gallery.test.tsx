@@ -7,6 +7,13 @@ import type { WallpaperPack } from '../types';
 const { mockCatalog } = vi.hoisted(() => {
   const catalog: WallpaperPack[] = [
     {
+      id: 'fluid',
+      title: 'Fluid',
+      badge: 'web',
+      entryUrl: '/wallpapers/fluid/index.html',
+      thumbnailUrl: '/wallpapers/fluid/thumbnail.svg',
+    },
+    {
       id: 'shader-demo',
       title: 'Shader Demo',
       badge: 'shader',
@@ -42,17 +49,18 @@ describe('gallery shell', () => {
     window.localStorage.clear();
   });
 
-  it('renders three tiles with titles and badges and defaults to web-demo', () => {
+  it('renders four tiles with titles and badges and defaults to Fluid', () => {
     render(<App />);
     expect(screen.getByRole('heading', { name: 'Library' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /web demo/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /^fluid/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /web demo/i })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: /shader demo/i })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: /video demo/i })).toBeInTheDocument();
-    expect(screen.getByText('web')).toBeInTheDocument();
+    expect(screen.getAllByText('web')).toHaveLength(2);
     expect(screen.getByText('shader')).toBeInTheDocument();
     expect(screen.getByText('video')).toBeInTheDocument();
-    const iframe = screen.getByTitle('Web Demo');
-    expect(iframe).toHaveAttribute('src', '/wallpapers/web-demo/index.html');
+    const iframe = screen.getByTitle('Fluid');
+    expect(iframe).toHaveAttribute('src', '/wallpapers/fluid/index.html');
     expect(iframe).toHaveAttribute('sandbox', 'allow-scripts');
     expect(iframe.getAttribute('sandbox')).not.toContain('allow-same-origin');
     expect(window.localStorage.getItem(SELECTED_WALLPAPER_KEY)).toBeNull();

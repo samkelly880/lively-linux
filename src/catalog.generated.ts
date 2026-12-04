@@ -2,6 +2,13 @@ import type { WallpaperPack } from './types.ts';
 
 export const generatedCatalog: WallpaperPack[] = [
   {
+    "id": "fluid",
+    "title": "Fluid",
+    "badge": "web",
+    "entryUrl": "/wallpapers/fluid/index.html",
+    "thumbnailUrl": "/wallpapers/fluid/thumbnail.svg"
+  },
+  {
     "id": "shader-demo",
     "title": "Shader Demo",
     "badge": "shader",
