@@ -464,6 +464,52 @@ describe('generateCatalog', () => {
     expect(() => generateCatalog(root)).toThrow(`${propertiesPath}: invalid JSON`);
   });
 
+  it('throws with the properties path when LivelyProperties.json is a symlink that leaves the pack folder', () => {
+    const root = makeRoot();
+    writePack(root, 'props-link', { Title: 'Props', FileName: 'index.html' });
+    const packDir = path.join(root, 'public', 'wallpapers', 'props-link');
+    const outside = path.join(root, 'secret-props.json');
+    writeFileSync(outside, JSON.stringify({ leaked: { type: 'text', value: 'outside' } }), 'utf8');
+    const propertiesPath = path.join(packDir, 'LivelyProperties.json');
+    symlinkSync(outside, propertiesPath);
+    expect(() => generateCatalog(root)).toThrow(
+      `${propertiesPath}: LivelyProperties.json escapes the pack folder`,
+    );
+  });
+
+  it('throws with the info path when LivelyInfo.json is a symlink that leaves the pack folder', () => {
+    const root = makeRoot();
+    const packDir = path.join(root, 'public', 'wallpapers', 'info-link');
+    mkdirSync(packDir, { recursive: true });
+    writeFileSync(path.join(packDir, 'index.html'), '<html></html>', 'utf8');
+    const outside = path.join(root, 'secret-info.json');
+    writeFileSync(outside, JSON.stringify({ Title: 'Leaked', FileName: 'index.html' }), 'utf8');
+    const infoPath = path.join(packDir, 'LivelyInfo.json');
+    symlinkSync(outside, infoPath);
+    expect(() => generateCatalog(root)).toThrow(
+      `${infoPath}: LivelyInfo.json escapes the pack folder`,
+    );
+  });
+
+  it('reads LivelyProperties.json through a symlink that stays inside the pack', () => {
+    const root = makeRoot();
+    const schema = { speed: { type: 'slider', value: 3 } };
+    writePack(
+      root,
+      'props-alias',
+      { Title: 'Alias', FileName: 'index.html' },
+      {
+        'index.html': '<html></html>',
+        'real-props.json': JSON.stringify(schema),
+      },
+    );
+    const packDir = path.join(root, 'public', 'wallpapers', 'props-alias');
+    symlinkSync(path.join(packDir, 'real-props.json'), path.join(packDir, 'LivelyProperties.json'));
+    const { packs, propertiesFiles } = generateCatalog(root);
+    expect(packs[0]?.properties).toEqual(schema);
+    expect(propertiesFiles).toEqual([path.join(packDir, 'LivelyProperties.json')]);
+  });
+
   it('throws with the properties path when LivelyProperties.json is not an object', () => {
     for (const body of ['null', '[]', '"string"']) {
       const root = makeRoot();

@@ -15,6 +15,7 @@ import { injectLivelyRuntime } from './injectHtml';
 import {
   createWallpaperHtmlMiddleware,
   injectRuntimeIntoDist,
+  listHtmlFiles,
   resolveWallpaperHtmlFile,
 } from './injectRuntimePlugin';
 
@@ -193,6 +194,36 @@ describe('injectRuntimeIntoDist', () => {
     symlinkSync(secret, path.join(outDir, 'wallpapers', 'pack', 'index.html'));
     expect(() => injectRuntimeIntoDist(outDir)).toThrow(/no HTML files/);
     expect(readFileSync(secret, 'utf8')).toBe('<html><body>secret</body></html>');
+  });
+
+  it('does not recurse through an in-root directory symlink back to wallpapers', () => {
+    const outDir = makeDir();
+    const wallpapers = path.join(outDir, 'wallpapers');
+    const packDir = path.join(wallpapers, 'pack');
+    mkdirSync(packDir, { recursive: true });
+    const htmlPath = path.join(packDir, 'index.html');
+    writeFileSync(htmlPath, '<html><body>pack</body></html>', 'utf8');
+    symlinkSync(wallpapers, path.join(packDir, 'loop'));
+    const listed = listHtmlFiles(wallpapers);
+    expect(listed).toEqual([htmlPath]);
+    const result = injectRuntimeIntoDist(outDir);
+    expect(result.rewritten).toBe(1);
+    expect(readFileSync(htmlPath, 'utf8')).toContain('src="/lively-runtime.js"');
+  });
+
+  it('rewrites each HTML file once when a directory symlink aliases a pack', () => {
+    const outDir = makeDir();
+    const wallpapers = path.join(outDir, 'wallpapers');
+    const packDir = path.join(wallpapers, 'pack');
+    mkdirSync(packDir, { recursive: true });
+    const htmlPath = path.join(packDir, 'index.html');
+    writeFileSync(htmlPath, '<html><body>pack</body></html>', 'utf8');
+    symlinkSync(packDir, path.join(wallpapers, 'alias'));
+    expect(listHtmlFiles(wallpapers)).toEqual([htmlPath]);
+    const result = injectRuntimeIntoDist(outDir);
+    expect(result.rewritten).toBe(1);
+    expect(readFileSync(htmlPath, 'utf8')).toContain('src="/lively-runtime.js"');
+    expect(readFileSync(htmlPath, 'utf8').split('lively-runtime.js').length - 1).toBe(1);
   });
 
   it('does not rewrite HTML reached through a directory symlink out of outDir', () => {

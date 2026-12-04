@@ -63,7 +63,7 @@ function realpathInside(root: string, diskPath: string): 'inside' | 'outside' | 
   return 'inside';
 }
 
-export function listHtmlFiles(dir: string, root = dir): string[] {
+export function listHtmlFiles(dir: string, root = dir, visited = new Set<string>()): string[] {
   let realRoot: string;
   try {
     realRoot = realpathSync(path.resolve(root));
@@ -73,23 +73,32 @@ export function listHtmlFiles(dir: string, root = dir): string[] {
   if (realpathInside(realRoot, dir) !== 'inside') return [];
   let st;
   try {
-    st = statSync(dir);
+    st = lstatSync(dir);
   } catch {
     return [];
   }
-  if (!st.isDirectory()) return [];
+  if (st.isSymbolicLink() || !st.isDirectory()) return [];
+  let realDir: string;
+  try {
+    realDir = realpathSync(dir);
+  } catch {
+    return [];
+  }
+  if (visited.has(realDir)) return [];
+  visited.add(realDir);
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
     const full = path.join(dir, name);
     if (realpathInside(realRoot, full) !== 'inside') continue;
     let child;
     try {
-      child = statSync(full);
+      child = lstatSync(full);
     } catch {
       continue;
     }
+    if (child.isSymbolicLink()) continue;
     if (child.isDirectory()) {
-      out.push(...listHtmlFiles(full, realRoot));
+      out.push(...listHtmlFiles(full, realRoot, visited));
     } else if (name.toLowerCase().endsWith('.html')) {
       out.push(full);
     }
@@ -113,9 +122,20 @@ export function injectRuntimeIntoDist(outDir: string): { rewritten: number } {
       `lively inject runtime: no HTML files under ${wallpapersDir} (empty glob must not skip)`,
     );
   }
-  const files = listHtmlFiles(realWallpapers, realWallpapers).filter(
-    (file) => realpathInside(realWallpapers, file) === 'inside',
-  );
+  const seen = new Set<string>();
+  const files: string[] = [];
+  for (const file of listHtmlFiles(realWallpapers, realWallpapers)) {
+    if (realpathInside(realWallpapers, file) !== 'inside') continue;
+    let realFile: string;
+    try {
+      realFile = realpathSync(file);
+    } catch {
+      continue;
+    }
+    if (seen.has(realFile)) continue;
+    seen.add(realFile);
+    files.push(file);
+  }
   if (files.length === 0) {
     throw new Error(
       `lively inject runtime: no HTML files under ${wallpapersDir} (empty glob must not skip)`,

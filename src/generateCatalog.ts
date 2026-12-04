@@ -89,12 +89,11 @@ function isOutside(root: string, candidate: string): boolean {
   return rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
 }
 
-function assertRealPathInsidePack(
+function assertResolvedInsidePack(
   packRoot: string,
   diskPath: string,
-  field: string,
-  relative: string,
-  infoPath: string,
+  errorPath: string,
+  label: string,
 ): void {
   const realPack = realpathSync(packRoot);
   const segments = path
@@ -119,12 +118,22 @@ function assertRealPathInsidePack(
       if (code === 'ENOENT') {
         return;
       }
-      throw new Error(`${infoPath}: ${field} "${relative}" escapes the pack folder`);
+      throw new Error(`${errorPath}: ${label} escapes the pack folder`);
     }
     if (isOutside(realPack, realTarget)) {
-      throw new Error(`${infoPath}: ${field} "${relative}" escapes the pack folder`);
+      throw new Error(`${errorPath}: ${label} escapes the pack folder`);
     }
   }
+}
+
+function assertRealPathInsidePack(
+  packRoot: string,
+  diskPath: string,
+  field: string,
+  relative: string,
+  infoPath: string,
+): void {
+  assertResolvedInsidePack(packRoot, diskPath, infoPath, `${field} "${relative}"`);
 }
 
 function confinedPackPath(
@@ -178,11 +187,18 @@ export function generateCatalog(
       if (isOutside(realWallpapers, realPack)) {
         throw new Error(`${infoPath}: pack directory escapes the wallpapers folder`);
       }
+      assertResolvedInsidePack(packDir, infoPath, infoPath, 'LivelyInfo.json');
       infoFiles.push(infoPath);
       const propertiesPath = path.join(packDir, 'LivelyProperties.json');
-      propertiesFiles.push(propertiesPath);
       const info = parseInfo(infoPath);
-      const properties = existsSync(propertiesPath) ? parseProperties(propertiesPath) : {};
+      let properties: LivelyPropertiesSchema = {};
+      if (existsSync(propertiesPath)) {
+        assertResolvedInsidePack(packDir, propertiesPath, propertiesPath, 'LivelyProperties.json');
+        propertiesFiles.push(propertiesPath);
+        properties = parseProperties(propertiesPath);
+      } else {
+        propertiesFiles.push(propertiesPath);
+      }
       const title = requiredString(info.Title, 'Title', infoPath);
       const fileName = requiredString(info.FileName, 'FileName', infoPath);
       const thumbnail = optionalString(info.Thumbnail);
