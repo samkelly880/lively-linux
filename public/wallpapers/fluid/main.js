@@ -154,7 +154,6 @@ function bootFluid(gl, ext) {
         BLOOM_INTENSITY: 0.8,
         BLOOM_THRESHOLD: 0.6,
         BLOOM_SOFT_KNEE: 0.7,
-        SUNRAYS: false,
         splatRgbScale: 0.15,
         speed: 1,
         colorIntensity: 0.8,
@@ -286,41 +285,6 @@ function bootFluid(gl, ext) {
         }
     `);
 
-    const blurVertexShader = compileShader(gl.VERTEX_SHADER, `
-        precision highp float;
-
-        attribute vec2 aPosition;
-        varying vec2 vUv;
-        varying vec2 vL;
-        varying vec2 vR;
-        uniform vec2 texelSize;
-
-        void main () {
-            vUv = aPosition * 0.5 + 0.5;
-            float offset = 1.33333333;
-            vL = vUv - texelSize * offset;
-            vR = vUv + texelSize * offset;
-            gl_Position = vec4(aPosition, 0.0, 1.0);
-        }
-    `);
-
-    const blurShader = compileShader(gl.FRAGMENT_SHADER, `
-        precision mediump float;
-        precision mediump sampler2D;
-
-        varying vec2 vUv;
-        varying vec2 vL;
-        varying vec2 vR;
-        uniform sampler2D uTexture;
-
-        void main () {
-            vec4 sum = texture2D(uTexture, vUv) * 0.29411764;
-            sum += texture2D(uTexture, vL) * 0.35294117;
-            sum += texture2D(uTexture, vR) * 0.35294117;
-            gl_FragColor = sum;
-        }
-    `);
-
     const copyShader = compileShader(gl.FRAGMENT_SHADER, `
         precision mediump float;
         precision mediump sampler2D;
@@ -356,24 +320,6 @@ function bootFluid(gl, ext) {
         }
     `);
 
-    const checkerboardShader = compileShader(gl.FRAGMENT_SHADER, `
-        precision highp float;
-        precision highp sampler2D;
-
-        varying vec2 vUv;
-        uniform sampler2D uTexture;
-        uniform float aspectRatio;
-
-        #define SCALE 25.0
-
-        void main () {
-            vec2 uv = floor(vUv * SCALE * vec2(aspectRatio, 1.0));
-            float v = mod(uv.x + uv.y, 2.0);
-            v = v * 0.1 + 0.8;
-            gl_FragColor = vec4(vec3(v), 1.0);
-        }
-    `);
-
     const displayShaderSource = `
         precision highp float;
         precision highp sampler2D;
@@ -385,7 +331,6 @@ function bootFluid(gl, ext) {
         varying vec2 vB;
         uniform sampler2D uTexture;
         uniform sampler2D uBloom;
-        uniform sampler2D uSunrays;
         uniform sampler2D uDithering;
         uniform vec2 ditherScale;
         uniform vec2 texelSize;
@@ -416,17 +361,6 @@ function bootFluid(gl, ext) {
 
         #ifdef BLOOM
             vec3 bloom = texture2D(uBloom, vUv).rgb;
-        #endif
-
-        #ifdef SUNRAYS
-            float sunrays = texture2D(uSunrays, vUv).r;
-            c *= sunrays;
-        #ifdef BLOOM
-            bloom *= sunrays;
-        #endif
-        #endif
-
-        #ifdef BLOOM
             float noise = texture2D(uDithering, vUv * ditherScale).r;
             noise = noise * 2.0 - 1.0;
             bloom += noise / 255.0;
@@ -498,56 +432,6 @@ function bootFluid(gl, ext) {
             sum += texture2D(uTexture, vB);
             sum *= 0.25;
             gl_FragColor = sum * intensity;
-        }
-    `);
-
-    const sunraysMaskShader = compileShader(gl.FRAGMENT_SHADER, `
-        precision highp float;
-        precision highp sampler2D;
-
-        varying vec2 vUv;
-        uniform sampler2D uTexture;
-
-        void main () {
-            vec4 c = texture2D(uTexture, vUv);
-            float br = max(c.r, max(c.g, c.b));
-            c.a = 1.0 - min(max(br * 20.0, 0.0), 0.8);
-            gl_FragColor = c;
-        }
-    `);
-
-    const sunraysShader = compileShader(gl.FRAGMENT_SHADER, `
-        precision highp float;
-        precision highp sampler2D;
-
-        varying vec2 vUv;
-        uniform sampler2D uTexture;
-        uniform float weight;
-
-        #define ITERATIONS 16
-
-        void main () {
-            float Density = 0.3;
-            float Decay = 0.95;
-            float Exposure = 0.7;
-
-            vec2 coord = vUv;
-            vec2 dir = vUv - 0.5;
-
-            dir *= 1.0 / float(ITERATIONS) * Density;
-            float illuminationDecay = 1.0;
-
-            float color = texture2D(uTexture, vUv).a;
-
-            for (int i = 0; i < ITERATIONS; i++)
-            {
-                coord -= dir;
-                float col = texture2D(uTexture, coord).a;
-                color += col * illuminationDecay * weight;
-                illuminationDecay *= Decay;
-            }
-
-            gl_FragColor = vec4(color * Exposure, 0.0, 0.0, 1.0);
         }
     `);
 
@@ -837,6 +721,7 @@ function bootFluid(gl, ext) {
         copyProgram.bind();
         gl.uniform1i(copyProgram.uniforms.uTexture, target.attach(0));
         blit(newFBO);
+        destroyFBO(gl, target);
         return newFBO;
     }
 
@@ -844,6 +729,7 @@ function bootFluid(gl, ext) {
         if (target.width == w && target.height == h)
             return target;
         target.read = resizeFBO(target.read, w, h, internalFormat, format, type, param);
+        destroyFBO(gl, target.write);
         target.write = createFBO(w, h, internalFormat, format, type, param);
         target.width = w;
         target.height = h;
@@ -1038,7 +924,6 @@ function bootFluid(gl, ext) {
 
     let ditheringTexture = createWhiteDitherTexture();
 
-    const blurProgram            = new Program(blurVertexShader, blurShader);
     const copyProgram            = new Program(baseVertexShader, copyShader);
     const clearProgram           = new Program(baseVertexShader, clearShader);
     const colorProgram           = new Program(baseVertexShader, colorShader);
@@ -1077,6 +962,9 @@ function bootFluid(gl, ext) {
         else
             velocity = resizeDoubleFBO(velocity, simRes.width, simRes.height, rg.internalFormat, rg.format, texType, filtering);
 
+        destroyFBO(gl, divergence);
+        destroyFBO(gl, curl);
+        destroyDoubleFBO(gl, pressure);
         divergence = createFBO      (simRes.width, simRes.height, r.internalFormat, r.format, texType, gl.NEAREST);
         curl       = createFBO      (simRes.width, simRes.height, r.internalFormat, r.format, texType, gl.NEAREST);
         pressure   = createDoubleFBO(simRes.width, simRes.height, r.internalFormat, r.format, texType, gl.NEAREST);
@@ -1091,9 +979,9 @@ function bootFluid(gl, ext) {
         const rgba = ext.formatRGBA;
         const filtering = ext.supportLinearFiltering ? gl.LINEAR : gl.NEAREST;
 
+        destroyFBO(gl, bloom);
+        destroyFBOList(gl, bloomFramebuffers);
         bloom = createFBO(res.width, res.height, rgba.internalFormat, rgba.format, texType, filtering);
-
-        bloomFramebuffers.length = 0;
         for (let i = 0; i < config.BLOOM_ITERATIONS; i++)
         {
             let width = res.width >> (i + 1);

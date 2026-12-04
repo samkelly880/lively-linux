@@ -23,6 +23,7 @@ function loadControls() {
     shouldStepFluid: (state: { hasSplat: boolean } | null) => boolean;
     createFluidPointer: () => {
       armed: boolean;
+      down: boolean;
       moved: boolean;
       texcoordX: number;
       texcoordY: number;
@@ -44,6 +45,9 @@ function loadControls() {
       correctDeltaY: (n: number) => number,
     ) => boolean;
     disarmFluidPointer: (pointer: object) => object;
+    destroyFBO: (gl: object, fbo: object | null) => void;
+    destroyDoubleFBO: (gl: object, pair: object | null) => void;
+    destroyFBOList: (gl: object, list: object[] | null) => void;
   };
 }
 
@@ -134,6 +138,49 @@ describe('fluid-controls.js', () => {
     expect(moveFluidPointer(pointer, 0.1, 0.1, identity, identity)).toBe(false);
     expect(pointer.moved).toBe(false);
   });
+
+  it('keeps a pending splat after the pointer leaves', () => {
+    const { createFluidPointer, moveFluidPointer, disarmFluidPointer } = loadControls();
+    const pointer = createFluidPointer();
+    moveFluidPointer(pointer, 0.2, 0.3, identity, identity);
+    expect(moveFluidPointer(pointer, 0.4, 0.5, identity, identity)).toBe(true);
+    disarmFluidPointer(pointer);
+    expect(pointer.armed).toBe(false);
+    expect(pointer.down).toBe(false);
+    expect(pointer.moved).toBe(true);
+    expect(pointer.deltaX).toBeCloseTo(0.2);
+    expect(pointer.deltaY).toBeCloseTo(0.2);
+  });
+
+  it('deletes textures and framebuffers when sim targets are destroyed', () => {
+    const { destroyFBO, destroyDoubleFBO, destroyFBOList } = loadControls();
+    const deletedTextures: unknown[] = [];
+    const deletedFramebuffers: unknown[] = [];
+    const gl = {
+      deleteTexture: (texture: unknown) => deletedTextures.push(texture),
+      deleteFramebuffer: (fbo: unknown) => deletedFramebuffers.push(fbo),
+    };
+    const a = { texture: 'tex-a', fbo: 'fbo-a' };
+    const b = { texture: 'tex-b', fbo: 'fbo-b' };
+    const c = { texture: 'tex-c', fbo: 'fbo-c' };
+
+    destroyFBO(gl, a);
+    expect(deletedTextures).toEqual(['tex-a']);
+    expect(deletedFramebuffers).toEqual(['fbo-a']);
+
+    destroyDoubleFBO(gl, { read: b, write: c });
+    expect(deletedTextures).toEqual(['tex-a', 'tex-b', 'tex-c']);
+    expect(deletedFramebuffers).toEqual(['fbo-a', 'fbo-b', 'fbo-c']);
+
+    const list = [
+      { texture: 'tex-d', fbo: 'fbo-d' },
+      { texture: 'tex-e', fbo: 'fbo-e' },
+    ];
+    destroyFBOList(gl, list);
+    expect(list).toEqual([]);
+    expect(deletedTextures).toEqual(['tex-a', 'tex-b', 'tex-c', 'tex-d', 'tex-e']);
+    expect(deletedFramebuffers).toEqual(['fbo-a', 'fbo-b', 'fbo-c', 'fbo-d', 'fbo-e']);
+  });
 });
 
 describe('fluid pack on disk', () => {
@@ -175,9 +222,10 @@ describe('fluid pack on disk', () => {
     expect(html.indexOf('fluid-controls.js')).toBeLessThan(html.indexOf('main.js'));
     expect(html).not.toMatch(/type=["']module["']/);
 
+    const mainJs = readFileSync(path.join(packDir, 'main.js'), 'utf8');
     const js = [
       readFileSync(path.join(packDir, 'fluid-controls.js'), 'utf8'),
-      readFileSync(path.join(packDir, 'main.js'), 'utf8'),
+      mainJs,
       html,
     ].join('\n');
     expect(js).not.toContain('dat.GUI');
@@ -187,5 +235,16 @@ describe('fluid pack on disk', () => {
     expect(js).not.toContain('UA-105392568');
     expect(js).not.toContain('new Image()');
     expect(js).not.toContain('setPointerCapture');
+    expect(js).not.toContain('sunraysMaskShader');
+    expect(js).not.toContain('checkerboardShader');
+    expect(js).not.toContain('blurProgram');
+    expect(js).not.toContain('#ifdef SUNRAYS');
+    expect(mainJs).toContain('destroyFBO(gl, target)');
+    expect(mainJs).toContain('destroyFBO(gl, target.write)');
+    expect(mainJs).toContain('destroyFBO(gl, divergence)');
+    expect(mainJs).toContain('destroyFBO(gl, curl)');
+    expect(mainJs).toContain('destroyDoubleFBO(gl, pressure)');
+    expect(mainJs).toContain('destroyFBO(gl, bloom)');
+    expect(mainJs).toContain('destroyFBOList(gl, bloomFramebuffers)');
   });
 });

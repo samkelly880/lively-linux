@@ -106,6 +106,23 @@ function moveFluidPointer(pointer, texcoordX, texcoordY, correctDeltaX, correctD
 function disarmFluidPointer(pointer) {
   pointer.armed = false;
   pointer.down = false;
-  pointer.moved = false;
   return pointer;
+}
+
+function destroyFBO(gl, fbo) {
+  if (!gl || !fbo) return;
+  if (fbo.texture) gl.deleteTexture(fbo.texture);
+  if (fbo.fbo) gl.deleteFramebuffer(fbo.fbo);
+}
+
+function destroyDoubleFBO(gl, pair) {
+  if (!pair) return;
+  destroyFBO(gl, pair.read);
+  destroyFBO(gl, pair.write);
+}
+
+function destroyFBOList(gl, list) {
+  if (!list) return;
+  for (var i = 0; i < list.length; i++) destroyFBO(gl, list[i]);
+  list.length = 0;
 }
