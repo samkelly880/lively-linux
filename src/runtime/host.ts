@@ -1,6 +1,6 @@
 import type { LivelyPropertiesSchema } from '../types';
 import {
-  AUDIO_BAND_COUNT,
+  isAudioBands,
   isLivelyPageMessage,
   LIVELY_PROTOCOL,
   READY_TIMEOUT_MS,
@@ -24,7 +24,7 @@ export function postLivelyMouse(frame: HTMLIFrameElement, x: number, y: number):
 }
 
 export function postLivelyAudio(frame: HTMLIFrameElement, bands: number[]): void {
-  if (!Array.isArray(bands) || bands.length !== AUDIO_BAND_COUNT) return;
+  if (!isAudioBands(bands)) return;
   postToWallpaper(frame, { lively: LIVELY_PROTOCOL, type: 'audio', bands: bands.slice() });
 }
 

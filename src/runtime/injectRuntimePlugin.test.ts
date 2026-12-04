@@ -4,6 +4,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
@@ -41,6 +42,42 @@ describe('resolveWallpaperHtmlFile', () => {
     expect(resolveWallpaperHtmlFile(root, '/wallpapers/foo/../../secret.html')).toEqual({
       ok: false,
       status: 400,
+    });
+  });
+
+  it('refuses a file symlink that leaves the wallpapers root', () => {
+    const root = makeDir();
+    const secret = path.join(root, 'secret.html');
+    const wallpapers = path.join(root, 'wallpapers');
+    mkdirSync(path.join(wallpapers, 'pack'), { recursive: true });
+    writeFileSync(secret, '<html>secret</html>', 'utf8');
+    symlinkSync(secret, path.join(wallpapers, 'pack', 'index.html'));
+    expect(resolveWallpaperHtmlFile(wallpapers, '/wallpapers/pack/index.html')).toEqual({
+      ok: false,
+      status: 400,
+    });
+  });
+
+  it('refuses a directory symlink that leaves the wallpapers root', () => {
+    const root = makeDir();
+    const outside = path.join(root, 'outside');
+    mkdirSync(outside, { recursive: true });
+    writeFileSync(path.join(outside, 'index.html'), '<html>secret</html>', 'utf8');
+    const wallpapers = path.join(root, 'wallpapers');
+    mkdirSync(wallpapers, { recursive: true });
+    symlinkSync(outside, path.join(wallpapers, 'pack'));
+    expect(resolveWallpaperHtmlFile(wallpapers, '/wallpapers/pack/index.html')).toEqual({
+      ok: false,
+      status: 400,
+    });
+  });
+
+  it('treats a dangling wallpaper symlink as missing', () => {
+    const wallpapers = makeDir();
+    symlinkSync(path.join(wallpapers, 'no-such.html'), path.join(wallpapers, 'gone.html'));
+    expect(resolveWallpaperHtmlFile(wallpapers, '/wallpapers/gone.html')).toEqual({
+      ok: false,
+      status: 'missing',
     });
   });
 });
@@ -97,6 +134,37 @@ describe('createWallpaperHtmlMiddleware', () => {
     expect(body).toContain('src="/lively-runtime.js"');
     expect(readFileSync(file, 'utf8')).not.toContain('lively-runtime.js');
   });
+
+  it('responds 400 for a wallpaper HTML symlink that leaves the root', () => {
+    const root = makeDir();
+    const secret = path.join(root, 'secret.html');
+    writeFileSync(secret, '<html>secret</html>', 'utf8');
+    const wallpapers = path.join(root, 'wallpapers');
+    mkdirSync(path.join(wallpapers, 'pack'), { recursive: true });
+    symlinkSync(secret, path.join(wallpapers, 'pack', 'index.html'));
+    const middleware = createWallpaperHtmlMiddleware(wallpapers);
+    let status = 0;
+    let body = '';
+    let nextCalled = false;
+    const res = {
+      statusCode: 0,
+      setHeader() {},
+      end(payload?: string) {
+        status = this.statusCode;
+        body = payload ?? '';
+      },
+    };
+    middleware(
+      { method: 'GET', url: '/wallpapers/pack/index.html' } as never,
+      res as never,
+      () => {
+        nextCalled = true;
+      },
+    );
+    expect(status).toBe(400);
+    expect(body).toBe('');
+    expect(nextCalled).toBe(false);
+  });
 });
 
 describe('injectRuntimeIntoDist', () => {
@@ -114,6 +182,30 @@ describe('injectRuntimeIntoDist', () => {
     const outDir = makeDir();
     mkdirSync(path.join(outDir, 'wallpapers'), { recursive: true });
     expect(() => injectRuntimeIntoDist(outDir)).toThrow(/no HTML files/);
+  });
+
+  it('does not rewrite a file symlink that leaves outDir', () => {
+    const root = makeDir();
+    const outDir = path.join(root, 'dist');
+    const secret = path.join(root, 'secret.html');
+    writeFileSync(secret, '<html><body>secret</body></html>', 'utf8');
+    mkdirSync(path.join(outDir, 'wallpapers', 'pack'), { recursive: true });
+    symlinkSync(secret, path.join(outDir, 'wallpapers', 'pack', 'index.html'));
+    expect(() => injectRuntimeIntoDist(outDir)).toThrow(/no HTML files/);
+    expect(readFileSync(secret, 'utf8')).toBe('<html><body>secret</body></html>');
+  });
+
+  it('does not rewrite HTML reached through a directory symlink out of outDir', () => {
+    const root = makeDir();
+    const outDir = path.join(root, 'dist');
+    const outside = path.join(root, 'outside');
+    mkdirSync(outside, { recursive: true });
+    const secret = path.join(outside, 'index.html');
+    writeFileSync(secret, '<html><body>secret</body></html>', 'utf8');
+    mkdirSync(path.join(outDir, 'wallpapers'), { recursive: true });
+    symlinkSync(outside, path.join(outDir, 'wallpapers', 'pack'));
+    expect(() => injectRuntimeIntoDist(outDir)).toThrow(/no HTML files/);
+    expect(readFileSync(secret, 'utf8')).toBe('<html><body>secret</body></html>');
   });
 });
 

@@ -43,6 +43,20 @@ describe('postLivelyAudio', () => {
     expect(message.bands).toEqual(bands);
     expect(message.bands).not.toBe(bands);
   });
+
+  it('ignores 128-length audio with non-numeric or sparse entries', () => {
+    const posted: unknown[] = [];
+    const contentWindow = {
+      postMessage(data: unknown) {
+        posted.push(data);
+      },
+    } as unknown as Window;
+    const frame = frameWithWindow(contentWindow);
+    postLivelyAudio(frame, Array.from({ length: AUDIO_BAND_COUNT }));
+    postLivelyAudio(frame, Array.from({ length: AUDIO_BAND_COUNT }, () => '1' as unknown as number));
+    postLivelyAudio(frame, Array.from({ length: AUDIO_BAND_COUNT }, () => Number.NaN));
+    expect(posted).toEqual([]);
+  });
 });
 
 describe('valuesFromSchema', () => {

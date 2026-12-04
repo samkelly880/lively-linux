@@ -20,12 +20,19 @@ type RuntimeWindow = {
   document: { readyState: string; addEventListener: (type: string, handler: () => void) => void };
 };
 
-function loadRuntime(readyState = 'loading') {
+function loadRuntime(
+  readyState = 'loading',
+  postMessageImpl?: (data: unknown, origin: string) => void,
+) {
   const posted: Array<{ data: unknown; origin: string }> = [];
   const messageHandlers: Array<(event: MessageEvent) => void> = [];
   const domHandlers: Array<() => void> = [];
   const parent = {
     postMessage(data: unknown, origin: string) {
+      if (postMessageImpl) {
+        postMessageImpl(data, origin);
+        return;
+      }
       posted.push({ data, origin });
     },
   };
@@ -39,6 +46,7 @@ function loadRuntime(readyState = 'loading') {
       },
     },
     Promise,
+    setTimeout,
   };
   const win = {
     parent,
@@ -122,6 +130,16 @@ describe('lively-runtime.js', () => {
     const bands = Array.from({ length: 128 }, () => 0.2);
     runtime.dispatchFrom(runtime.win.parent, { lively: 1, type: 'audio', bands });
     runtime.dispatchFrom(runtime.win.parent, { lively: 1, type: 'audio', bands: [1] });
+    runtime.dispatchFrom(runtime.win.parent, {
+      lively: 1,
+      type: 'audio',
+      bands: Array.from({ length: 128 }),
+    });
+    runtime.dispatchFrom(runtime.win.parent, {
+      lively: 1,
+      type: 'audio',
+      bands: Array.from({ length: 128 }, () => '0'),
+    });
     runtime.dispatchFrom({}, { lively: 1, type: 'property', name: 'speed', value: 9 });
     expect(property).toHaveBeenCalledTimes(1);
     expect(property).toHaveBeenCalledWith('speed', 1.5);
@@ -146,5 +164,23 @@ describe('lively-runtime.js', () => {
       }),
     ).not.toThrow();
     expect(dispatchEvent).not.toHaveBeenCalled();
+  });
+
+  it('retries ready when postMessage throws before it is marked sent', async () => {
+    let attempts = 0;
+    const posted: Array<{ data: unknown; origin: string }> = [];
+    const runtime = loadRuntime('interactive', (data, origin) => {
+      attempts += 1;
+      if (attempts === 1) throw new Error('transient');
+      posted.push({ data, origin });
+    });
+    await Promise.resolve();
+    expect(posted).toEqual([]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(attempts).toBe(2);
+    expect(posted).toEqual([{ data: { lively: 1, type: 'ready' }, origin: '*' }]);
+    runtime.fireDomContentLoaded();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(posted).toHaveLength(1);
   });
 });

@@ -13,6 +13,15 @@ function isRecord(data: unknown): data is Record<string, unknown> {
   return data !== null && typeof data === 'object';
 }
 
+export function isAudioBands(bands: unknown): bands is number[] {
+  if (!Array.isArray(bands) || bands.length !== AUDIO_BAND_COUNT) return false;
+  for (let i = 0; i < AUDIO_BAND_COUNT; i++) {
+    const value = bands[i];
+    if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+  }
+  return true;
+}
+
 export function isLivelyHostMessage(data: unknown): data is LivelyHostMessage {
   if (!isRecord(data) || data.lively !== LIVELY_PROTOCOL) return false;
   if (data.type === 'property') {
@@ -22,7 +31,7 @@ export function isLivelyHostMessage(data: unknown): data is LivelyHostMessage {
     return typeof data.x === 'number' && typeof data.y === 'number';
   }
   if (data.type === 'audio') {
-    return Array.isArray(data.bands) && data.bands.length === AUDIO_BAND_COUNT;
+    return isAudioBands(data.bands);
   }
   return false;
 }

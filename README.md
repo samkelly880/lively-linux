@@ -54,7 +54,7 @@ Audio is opt-in when `Arguments` contains the exact token `--audio`, or when `Ty
 
 Classic scripts only: `type=module` packs are unsupported in this unique-origin iframe.
 
-The iframe loads `/wallpapers/<id>/<FileName>`. Drop a new folder with `LivelyInfo.json` plus the entry file (and optional `LivelyProperties.json`), then reload the app (the catalog scanner watches those info and properties files).
+Drop a new folder with `LivelyInfo.json` plus the entry file (and optional `LivelyProperties.json`), then reload the app (the catalog scanner watches those info and properties files).
 
 A cold load (empty `localStorage`) selects `fluid`. A stored `lively.selectedWallpaper` id still wins when that pack exists.
 

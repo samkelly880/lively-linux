@@ -1,4 +1,12 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
@@ -17,13 +25,71 @@ function isOutside(root: string, candidate: string): boolean {
   return rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
 }
 
-export function listHtmlFiles(dir: string): string[] {
-  if (!existsSync(dir) || !isDirectory(dir)) return [];
+function realpathInside(root: string, diskPath: string): 'inside' | 'outside' | 'missing' {
+  const resolvedRoot = path.resolve(root);
+  let realRoot: string;
+  try {
+    realRoot = realpathSync(resolvedRoot);
+  } catch {
+    return 'missing';
+  }
+  const resolved = path.resolve(diskPath);
+  if (isOutside(resolvedRoot, resolved)) return 'outside';
+  const segments = path
+    .relative(resolvedRoot, resolved)
+    .split(path.sep)
+    .filter((segment) => segment.length > 0);
+  if (segments.some((segment) => segment === '.' || segment === '..')) return 'outside';
+  let cursor = resolvedRoot;
+  for (const segment of segments) {
+    cursor = path.join(cursor, segment);
+    let st;
+    try {
+      st = lstatSync(cursor);
+    } catch {
+      return 'missing';
+    }
+    if (!st.isSymbolicLink()) continue;
+    let realTarget: string;
+    try {
+      realTarget = realpathSync(cursor);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT') return 'missing';
+      return 'outside';
+    }
+    if (isOutside(realRoot, realTarget)) return 'outside';
+  }
+  return 'inside';
+}
+
+export function listHtmlFiles(dir: string, root = dir): string[] {
+  let realRoot: string;
+  try {
+    realRoot = realpathSync(path.resolve(root));
+  } catch {
+    return [];
+  }
+  if (realpathInside(realRoot, dir) !== 'inside') return [];
+  let st;
+  try {
+    st = statSync(dir);
+  } catch {
+    return [];
+  }
+  if (!st.isDirectory()) return [];
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
     const full = path.join(dir, name);
-    if (isDirectory(full)) {
-      out.push(...listHtmlFiles(full));
+    if (realpathInside(realRoot, full) !== 'inside') continue;
+    let child;
+    try {
+      child = statSync(full);
+    } catch {
+      continue;
+    }
+    if (child.isDirectory()) {
+      out.push(...listHtmlFiles(full, realRoot));
     } else if (name.toLowerCase().endsWith('.html')) {
       out.push(full);
     }
@@ -32,8 +98,24 @@ export function listHtmlFiles(dir: string): string[] {
 }
 
 export function injectRuntimeIntoDist(outDir: string): { rewritten: number } {
-  const wallpapersDir = path.join(outDir, 'wallpapers');
-  const files = listHtmlFiles(wallpapersDir);
+  const resolvedOut = path.resolve(outDir);
+  const wallpapersDir = path.join(resolvedOut, 'wallpapers');
+  let realWallpapers: string;
+  try {
+    realWallpapers = realpathSync(wallpapersDir);
+  } catch {
+    throw new Error(
+      `lively inject runtime: no HTML files under ${wallpapersDir} (empty glob must not skip)`,
+    );
+  }
+  if (isOutside(resolvedOut, realWallpapers)) {
+    throw new Error(
+      `lively inject runtime: no HTML files under ${wallpapersDir} (empty glob must not skip)`,
+    );
+  }
+  const files = listHtmlFiles(realWallpapers, realWallpapers).filter(
+    (file) => realpathInside(realWallpapers, file) === 'inside',
+  );
   if (files.length === 0) {
     throw new Error(
       `lively inject runtime: no HTML files under ${wallpapersDir} (empty glob must not skip)`,
@@ -75,7 +157,11 @@ export function resolveWallpaperHtmlFile(
   if (isOutside(root, filePath)) {
     return { ok: false, status: 400 };
   }
-  if (!existsSync(filePath) || isDirectory(filePath)) {
+  const confined = realpathInside(root, filePath);
+  if (confined === 'outside') {
+    return { ok: false, status: 400 };
+  }
+  if (confined === 'missing' || !existsSync(filePath) || isDirectory(filePath)) {
     return { ok: false, status: 'missing' };
   }
   return { ok: true, filePath };

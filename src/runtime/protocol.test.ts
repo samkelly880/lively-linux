@@ -28,6 +28,17 @@ describe('isLivelyHostMessage', () => {
     expect(isLivelyHostMessage(null)).toBe(false);
     expect(isLivelyHostMessage('ready')).toBe(false);
   });
+
+  it('rejects 128-length audio that is sparse, non-numeric, or non-finite', () => {
+    const sparse = Array.from({ length: AUDIO_BAND_COUNT });
+    expect(isLivelyHostMessage({ lively: 1, type: 'audio', bands: sparse })).toBe(false);
+    const strings = Array.from({ length: AUDIO_BAND_COUNT }, () => '0');
+    expect(isLivelyHostMessage({ lively: 1, type: 'audio', bands: strings })).toBe(false);
+    const nan = Array.from({ length: AUDIO_BAND_COUNT }, () => Number.NaN);
+    expect(isLivelyHostMessage({ lively: 1, type: 'audio', bands: nan })).toBe(false);
+    const inf = Array.from({ length: AUDIO_BAND_COUNT }, () => Number.POSITIVE_INFINITY);
+    expect(isLivelyHostMessage({ lively: 1, type: 'audio', bands: inf })).toBe(false);
+  });
 });
 
 describe('isLivelyPageMessage', () => {
