@@ -1,6 +1,6 @@
 {
-  "Title": "Shader Demo",
-  "Desc": "Minimal WebGL colour pulse with a CSS fallback.",
+  "Title": "Nebula",
+  "Desc": "Deep-space nebula clouds with a pointer gravity well.",
   "Thumbnail": "thumbnail.svg",
   "FileName": "index.html",
   "Author": "Lively Linux",
