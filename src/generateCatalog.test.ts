@@ -1,4 +1,5 @@
 import {
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -12,9 +13,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { badgeFromInfo, entryUrl, resolveSelection } from './catalog';
+import { badgeFromInfo, entryUrl, parseAudioEnabled, resolveSelection } from './catalog';
 import { generateCatalog } from './generateCatalog';
 import type { WallpaperPack } from './types';
+
+function pack(
+  partial: Omit<WallpaperPack, 'properties' | 'audioEnabled'> & Partial<WallpaperPack>,
+): WallpaperPack {
+  return { properties: {}, audioEnabled: false, ...partial };
+}
 
 const fixtures: Array<{ dir: string }> = [];
 
@@ -95,9 +102,15 @@ describe('entryUrl', () => {
 
 describe('resolveSelection', () => {
   const packs: WallpaperPack[] = [
-    { id: 'fluid', title: 'Fluid', badge: 'web', entryUrl: '/f', thumbnailUrl: null },
-    { id: 'shader-demo', title: 'Shader Demo', badge: 'shader', entryUrl: '/a', thumbnailUrl: null },
-    { id: 'web-demo', title: 'Web Demo', badge: 'web', entryUrl: '/b', thumbnailUrl: null },
+    pack({ id: 'fluid', title: 'Fluid', badge: 'web', entryUrl: '/f', thumbnailUrl: null }),
+    pack({
+      id: 'shader-demo',
+      title: 'Shader Demo',
+      badge: 'shader',
+      entryUrl: '/a',
+      thumbnailUrl: null,
+    }),
+    pack({ id: 'web-demo', title: 'Web Demo', badge: 'web', entryUrl: '/b', thumbnailUrl: null }),
   ];
 
   it('uses a stored id when it is in the catalog', () => {
@@ -127,27 +140,27 @@ describe('generateCatalog', () => {
     const { packs } = generateCatalog(root);
     expect(packs.map((pack) => pack.id)).toEqual(['shader-demo', 'video-demo', 'web-demo']);
     expect(packs).toEqual([
-      {
+      pack({
         id: 'shader-demo',
         title: 'Shader Demo',
         badge: 'shader',
         entryUrl: '/wallpapers/shader-demo/index.html',
         thumbnailUrl: null,
-      },
-      {
+      }),
+      pack({
         id: 'video-demo',
         title: 'Video Demo',
         badge: 'video',
         entryUrl: '/wallpapers/video-demo/index.html',
         thumbnailUrl: null,
-      },
-      {
+      }),
+      pack({
         id: 'web-demo',
         title: 'Web Demo',
         badge: 'web',
         entryUrl: '/wallpapers/web-demo/index.html',
         thumbnailUrl: '/wallpapers/web-demo/thumb.svg',
-      },
+      }),
     ]);
   });
 
@@ -201,13 +214,13 @@ describe('generateCatalog', () => {
       },
     );
     expect(generateCatalog(root).packs).toEqual([
-      {
+      pack({
         id: 'spaced pack',
         title: 'Spaced',
         badge: 'web',
         entryUrl: '/wallpapers/spaced%20pack/my%20file.html',
         thumbnailUrl: '/wallpapers/spaced%20pack/thumb%20nail.svg',
-      },
+      }),
     ]);
   });
 
@@ -237,13 +250,13 @@ describe('generateCatalog', () => {
     );
     const { packs } = generateCatalog(root);
     expect(packs).toEqual([
-      {
+      pack({
         id: 'nested',
         title: 'Nested',
         badge: 'web',
         entryUrl: '/wallpapers/nested/sub/index.html',
         thumbnailUrl: '/wallpapers/nested/art/thumb.svg',
-      },
+      }),
     ]);
   });
 
@@ -290,13 +303,13 @@ describe('generateCatalog', () => {
     expect(warn).toHaveBeenCalledWith(`${infoPath}: FileName "missing.html" is missing on disk`);
     expect(warn).toHaveBeenCalledWith(`${infoPath}: Thumbnail "missing.svg" is missing on disk`);
     expect(packs).toEqual([
-      {
+      pack({
         id: 'dangling',
         title: 'Dangling',
         badge: 'web',
         entryUrl: '/wallpapers/dangling/missing.html',
         thumbnailUrl: null,
-      },
+      }),
     ]);
     warn.mockRestore();
   });
@@ -375,13 +388,13 @@ describe('generateCatalog', () => {
     const { packs } = generateCatalog(root);
     expect(warn).not.toHaveBeenCalled();
     expect(packs).toEqual([
-      {
+      pack({
         id: 'winpath',
         title: 'Win',
         badge: 'web',
         entryUrl: '/wallpapers/winpath/sub/index.html',
         thumbnailUrl: '/wallpapers/winpath/art/thumb.svg',
-      },
+      }),
     ]);
     warn.mockRestore();
   });
@@ -400,6 +413,231 @@ describe('generateCatalog', () => {
     writePack(root, 'web-demo', { Title: 'Renamed', FileName: 'index.html', Badge: 'web' });
     generateCatalog(root, { outputFile });
     expect(readFileSync(outputFile, 'utf8')).toContain('Renamed');
+  });
+
+  it('treats a missing LivelyProperties.json as empty properties', () => {
+    const root = makeRoot();
+    writePack(root, 'plain', { Title: 'Plain', FileName: 'index.html' });
+    const { packs, propertiesFiles } = generateCatalog(root);
+    expect(packs[0]?.properties).toEqual({});
+    expect(propertiesFiles).toEqual([
+      path.join(root, 'public', 'wallpapers', 'plain', 'LivelyProperties.json'),
+    ]);
+  });
+
+  it('round-trips a valid properties schema and watches that file', () => {
+    const root = makeRoot();
+    const schema = {
+      speed: { type: 'slider', text: 'Speed', value: 1, min: 0.2, max: 2, step: 0.1 },
+      accent: { type: 'color', text: 'Accent', value: '#4ea1ff' },
+    };
+    writePack(
+      root,
+      'props',
+      { Title: 'Props', FileName: 'index.html' },
+      {
+        'index.html': '<html></html>',
+        'LivelyProperties.json': JSON.stringify(schema),
+      },
+    );
+    const { packs, propertiesFiles } = generateCatalog(root);
+    expect(packs[0]?.properties).toEqual(schema);
+    expect(propertiesFiles).toEqual([
+      path.join(root, 'public', 'wallpapers', 'props', 'LivelyProperties.json'),
+    ]);
+  });
+
+  it('throws with the properties path when JSON is invalid', () => {
+    const root = makeRoot();
+    writePack(
+      root,
+      'broken-props',
+      { Title: 'Broken', FileName: 'index.html' },
+      { 'index.html': '<html></html>', 'LivelyProperties.json': '{not json' },
+    );
+    const propertiesPath = path.join(
+      root,
+      'public',
+      'wallpapers',
+      'broken-props',
+      'LivelyProperties.json',
+    );
+    expect(() => generateCatalog(root)).toThrow(`${propertiesPath}: invalid JSON`);
+  });
+
+  it('throws with the properties path when LivelyProperties.json is a hard link that leaves the pack folder', () => {
+    const root = makeRoot();
+    writePack(root, 'props-hard', { Title: 'Props', FileName: 'index.html' });
+    const packDir = path.join(root, 'public', 'wallpapers', 'props-hard');
+    const outside = path.join(root, 'secret-props.json');
+    writeFileSync(outside, JSON.stringify({ leaked: { type: 'text', value: 'outside' } }), 'utf8');
+    const propertiesPath = path.join(packDir, 'LivelyProperties.json');
+    linkSync(outside, propertiesPath);
+    expect(() => generateCatalog(root)).toThrow(
+      `${propertiesPath}: LivelyProperties.json escapes the pack folder`,
+    );
+  });
+
+  it('throws with the properties path when LivelyProperties.json is a symlink that leaves the pack folder', () => {
+    const root = makeRoot();
+    writePack(root, 'props-link', { Title: 'Props', FileName: 'index.html' });
+    const packDir = path.join(root, 'public', 'wallpapers', 'props-link');
+    const outside = path.join(root, 'secret-props.json');
+    writeFileSync(outside, JSON.stringify({ leaked: { type: 'text', value: 'outside' } }), 'utf8');
+    const propertiesPath = path.join(packDir, 'LivelyProperties.json');
+    symlinkSync(outside, propertiesPath);
+    expect(() => generateCatalog(root)).toThrow(
+      `${propertiesPath}: LivelyProperties.json escapes the pack folder`,
+    );
+  });
+
+  it('throws with the properties path when LivelyProperties.json is a symlink onto a shared inode', () => {
+    const root = makeRoot();
+    writePack(root, 'props-shared-link', { Title: 'Props', FileName: 'index.html' });
+    const packDir = path.join(root, 'public', 'wallpapers', 'props-shared-link');
+    const outside = path.join(root, 'secret-props.json');
+    writeFileSync(outside, JSON.stringify({ leaked: { type: 'text', value: 'outside' } }), 'utf8');
+    const alias = path.join(packDir, 'shared-props.json');
+    linkSync(outside, alias);
+    const propertiesPath = path.join(packDir, 'LivelyProperties.json');
+    symlinkSync(alias, propertiesPath);
+    expect(() => generateCatalog(root)).toThrow(
+      `${propertiesPath}: LivelyProperties.json escapes the pack folder`,
+    );
+  });
+
+  it('throws with the info path when LivelyInfo.json is a hard link that leaves the pack folder', () => {
+    const root = makeRoot();
+    const packDir = path.join(root, 'public', 'wallpapers', 'info-hard');
+    mkdirSync(packDir, { recursive: true });
+    writeFileSync(path.join(packDir, 'index.html'), '<html></html>', 'utf8');
+    const outside = path.join(root, 'secret-info.json');
+    writeFileSync(outside, JSON.stringify({ Title: 'Leaked', FileName: 'index.html' }), 'utf8');
+    const infoPath = path.join(packDir, 'LivelyInfo.json');
+    linkSync(outside, infoPath);
+    expect(() => generateCatalog(root)).toThrow(
+      `${infoPath}: LivelyInfo.json escapes the pack folder`,
+    );
+  });
+
+  it('throws with the info path when LivelyInfo.json is a symlink that leaves the pack folder', () => {
+    const root = makeRoot();
+    const packDir = path.join(root, 'public', 'wallpapers', 'info-link');
+    mkdirSync(packDir, { recursive: true });
+    writeFileSync(path.join(packDir, 'index.html'), '<html></html>', 'utf8');
+    const outside = path.join(root, 'secret-info.json');
+    writeFileSync(outside, JSON.stringify({ Title: 'Leaked', FileName: 'index.html' }), 'utf8');
+    const infoPath = path.join(packDir, 'LivelyInfo.json');
+    symlinkSync(outside, infoPath);
+    expect(() => generateCatalog(root)).toThrow(
+      `${infoPath}: LivelyInfo.json escapes the pack folder`,
+    );
+  });
+
+  it('throws with the info path when LivelyInfo.json is a symlink onto a shared inode', () => {
+    const root = makeRoot();
+    const packDir = path.join(root, 'public', 'wallpapers', 'info-shared-link');
+    mkdirSync(packDir, { recursive: true });
+    writeFileSync(path.join(packDir, 'index.html'), '<html></html>', 'utf8');
+    const outside = path.join(root, 'secret-info.json');
+    writeFileSync(outside, JSON.stringify({ Title: 'Leaked', FileName: 'index.html' }), 'utf8');
+    const alias = path.join(packDir, 'shared-info.json');
+    linkSync(outside, alias);
+    const infoPath = path.join(packDir, 'LivelyInfo.json');
+    symlinkSync(alias, infoPath);
+    expect(() => generateCatalog(root)).toThrow(
+      `${infoPath}: LivelyInfo.json escapes the pack folder`,
+    );
+  });
+
+  it('reads LivelyProperties.json through a symlink that stays inside the pack', () => {
+    const root = makeRoot();
+    const schema = { speed: { type: 'slider', value: 3 } };
+    writePack(
+      root,
+      'props-alias',
+      { Title: 'Alias', FileName: 'index.html' },
+      {
+        'index.html': '<html></html>',
+        'real-props.json': JSON.stringify(schema),
+      },
+    );
+    const packDir = path.join(root, 'public', 'wallpapers', 'props-alias');
+    symlinkSync(path.join(packDir, 'real-props.json'), path.join(packDir, 'LivelyProperties.json'));
+    const { packs, propertiesFiles } = generateCatalog(root);
+    expect(packs[0]?.properties).toEqual(schema);
+    expect(propertiesFiles).toEqual([path.join(packDir, 'LivelyProperties.json')]);
+  });
+
+  it('throws with the properties path when LivelyProperties.json is not an object', () => {
+    for (const body of ['null', '[]', '"string"']) {
+      const root = makeRoot();
+      writePack(
+        root,
+        'bad-props',
+        { Title: 'Bad', FileName: 'index.html' },
+        { 'index.html': '<html></html>', 'LivelyProperties.json': body },
+      );
+      const propertiesPath = path.join(
+        root,
+        'public',
+        'wallpapers',
+        'bad-props',
+        'LivelyProperties.json',
+      );
+      expect(() => generateCatalog(root)).toThrow(
+        `${propertiesPath}: LivelyProperties.json must be a JSON object`,
+      );
+    }
+  });
+
+  it('does not parse a properties file beside a nested FileName', () => {
+    const root = makeRoot();
+    writePack(
+      root,
+      'nested-props',
+      { Title: 'Nested', FileName: 'sub/index.html' },
+      {
+        'sub/index.html': '<html></html>',
+        'sub/LivelyProperties.json': JSON.stringify({ speed: { type: 'slider', value: 9 } }),
+        'LivelyProperties.json': JSON.stringify({ speed: { type: 'slider', value: 1 } }),
+      },
+    );
+    expect(generateCatalog(root).packs[0]?.properties).toEqual({
+      speed: { type: 'slider', value: 1 },
+    });
+  });
+
+  it('sets audioEnabled from Arguments --audio and Type webaudio / 2', () => {
+    const root = makeRoot();
+    writePack(root, 'a', { Title: 'A', FileName: 'index.html', Arguments: '--audio' });
+    writePack(root, 'b', { Title: 'B', FileName: 'index.html', Arguments: '--audio-device' });
+    writePack(root, 'c', { Title: 'C', FileName: 'index.html', Type: 'webaudio' });
+    writePack(root, 'd', { Title: 'D', FileName: 'index.html', Type: 2 });
+    const byId = Object.fromEntries(generateCatalog(root).packs.map((item) => [item.id, item]));
+    expect(byId.a?.audioEnabled).toBe(true);
+    expect(byId.b?.audioEnabled).toBe(false);
+    expect(byId.c?.audioEnabled).toBe(true);
+    expect(byId.d?.audioEnabled).toBe(true);
+  });
+});
+
+describe('parseAudioEnabled', () => {
+  it('requires the exact --audio token', () => {
+    expect(parseAudioEnabled({ Arguments: '--audio' })).toBe(true);
+    expect(parseAudioEnabled({ Arguments: '--audio --pause-event true' })).toBe(true);
+    expect(parseAudioEnabled({ Arguments: '--audio-device' })).toBe(false);
+    expect(parseAudioEnabled({ Arguments: '--pause-event true' })).toBe(false);
+  });
+
+  it('treats string webaudio and numeric type 2 as audio packs', () => {
+    expect(parseAudioEnabled({ Type: 'webaudio' })).toBe(true);
+    expect(parseAudioEnabled({ Type: 'WebAudio' })).toBe(true);
+    expect(parseAudioEnabled({ Type: 2 })).toBe(true);
+    expect(parseAudioEnabled({ Type: 'webaudio-visualizer' })).toBe(false);
+    expect(parseAudioEnabled({ Type: 'web' })).toBe(false);
+    expect(parseAudioEnabled({ Type: 1 })).toBe(false);
+    expect(parseAudioEnabled({})).toBe(false);
   });
 });
 

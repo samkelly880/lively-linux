@@ -11,8 +11,8 @@ import {
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
-import { badgeFromInfo, entryUrl, thumbnailUrl } from './catalog.ts';
-import type { LivelyInfo, WallpaperPack } from './types.ts';
+import { badgeFromInfo, entryUrl, parseAudioEnabled, thumbnailUrl } from './catalog.ts';
+import type { LivelyInfo, LivelyPropertiesSchema, WallpaperPack } from './types.ts';
 
 export interface GenerateCatalogOptions {
   wallpapersDir?: string;
@@ -22,6 +22,7 @@ export interface GenerateCatalogOptions {
 export interface GenerateCatalogResult {
   packs: WallpaperPack[];
   infoFiles: string[];
+  propertiesFiles: string[];
 }
 
 function isDirectory(filePath: string): boolean {
@@ -41,6 +42,27 @@ function requiredString(value: unknown, field: string, infoPath: string): string
     throw new Error(`${infoPath}: LivelyInfo.json is missing required field ${field}`);
   }
   return value;
+}
+
+function parseProperties(propertiesPath: string): LivelyPropertiesSchema {
+  let raw: string;
+  try {
+    raw = readFileSync(propertiesPath, 'utf8');
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') return {};
+    throw new Error(`${propertiesPath}: could not read LivelyProperties.json (${String(error)})`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`${propertiesPath}: invalid JSON`);
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`${propertiesPath}: LivelyProperties.json must be a JSON object`);
+  }
+  return parsed as LivelyPropertiesSchema;
 }
 
 function parseInfo(infoPath: string): LivelyInfo {
@@ -67,12 +89,15 @@ function isOutside(root: string, candidate: string): boolean {
   return rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
 }
 
-function assertRealPathInsidePack(
+function isSharedFile(st: { isFile(): boolean; nlink: number }): boolean {
+  return st.isFile() && st.nlink > 1;
+}
+
+function assertResolvedInsidePack(
   packRoot: string,
   diskPath: string,
-  field: string,
-  relative: string,
-  infoPath: string,
+  errorPath: string,
+  label: string,
 ): void {
   const realPack = realpathSync(packRoot);
   const segments = path
@@ -88,6 +113,9 @@ function assertRealPathInsidePack(
     } catch {
       return;
     }
+    if (isSharedFile(st)) {
+      throw new Error(`${errorPath}: ${label} escapes the pack folder`);
+    }
     if (!st.isSymbolicLink()) continue;
     let realTarget: string;
     try {
@@ -97,12 +125,31 @@ function assertRealPathInsidePack(
       if (code === 'ENOENT') {
         return;
       }
-      throw new Error(`${infoPath}: ${field} "${relative}" escapes the pack folder`);
+      throw new Error(`${errorPath}: ${label} escapes the pack folder`);
     }
     if (isOutside(realPack, realTarget)) {
-      throw new Error(`${infoPath}: ${field} "${relative}" escapes the pack folder`);
+      throw new Error(`${errorPath}: ${label} escapes the pack folder`);
+    }
+    let realSt;
+    try {
+      realSt = lstatSync(realTarget);
+    } catch {
+      return;
+    }
+    if (isSharedFile(realSt)) {
+      throw new Error(`${errorPath}: ${label} escapes the pack folder`);
     }
   }
+}
+
+function assertRealPathInsidePack(
+  packRoot: string,
+  diskPath: string,
+  field: string,
+  relative: string,
+  infoPath: string,
+): void {
+  assertResolvedInsidePack(packRoot, diskPath, infoPath, `${field} "${relative}"`);
 }
 
 function confinedPackPath(
@@ -138,6 +185,7 @@ export function generateCatalog(
   const outputFile = options.outputFile ?? path.join(rootDir, 'src', 'catalog.generated.ts');
   const packs: WallpaperPack[] = [];
   const infoFiles: string[] = [];
+  const propertiesFiles: string[] = [];
 
   if (existsSync(wallpapersDir) && isDirectory(wallpapersDir)) {
     const realWallpapers = realpathSync(wallpapersDir);
@@ -155,8 +203,18 @@ export function generateCatalog(
       if (isOutside(realWallpapers, realPack)) {
         throw new Error(`${infoPath}: pack directory escapes the wallpapers folder`);
       }
+      assertResolvedInsidePack(packDir, infoPath, infoPath, 'LivelyInfo.json');
       infoFiles.push(infoPath);
+      const propertiesPath = path.join(packDir, 'LivelyProperties.json');
       const info = parseInfo(infoPath);
+      let properties: LivelyPropertiesSchema = {};
+      if (existsSync(propertiesPath)) {
+        assertResolvedInsidePack(packDir, propertiesPath, propertiesPath, 'LivelyProperties.json');
+        propertiesFiles.push(propertiesPath);
+        properties = parseProperties(propertiesPath);
+      } else {
+        propertiesFiles.push(propertiesPath);
+      }
       const title = requiredString(info.Title, 'Title', infoPath);
       const fileName = requiredString(info.FileName, 'FileName', infoPath);
       const thumbnail = optionalString(info.Thumbnail);
@@ -179,6 +237,8 @@ export function generateCatalog(
         badge: badgeFromInfo(info),
         entryUrl: entryUrl(id, entry.urlPath),
         thumbnailUrl: thumbUrl,
+        properties,
+        audioEnabled: parseAudioEnabled(info),
       });
     }
   }
@@ -195,28 +255,31 @@ export function generateCatalog(
     writeFileSync(outputFile, next, 'utf8');
   }
 
-  return { packs, infoFiles };
+  return { packs, infoFiles, propertiesFiles };
 }
 
 export function wallpaperCatalogPlugin(rootDir = process.cwd()): Plugin {
   return {
     name: 'lively-wallpaper-catalog',
     buildStart() {
-      const { infoFiles } = generateCatalog(rootDir);
-      for (const file of infoFiles) {
+      const { infoFiles, propertiesFiles } = generateCatalog(rootDir);
+      for (const file of [...infoFiles, ...propertiesFiles]) {
         this.addWatchFile(file);
       }
     },
     configureServer(server) {
       const sync = () => {
-        const { infoFiles } = generateCatalog(rootDir);
-        for (const file of infoFiles) {
+        const { infoFiles, propertiesFiles } = generateCatalog(rootDir);
+        for (const file of [...infoFiles, ...propertiesFiles]) {
           server.watcher.add(file);
         }
       };
       sync();
       server.watcher.on('all', (_event, file) => {
-        if (file.endsWith(`${path.sep}LivelyInfo.json`)) {
+        if (
+          file.endsWith(`${path.sep}LivelyInfo.json`) ||
+          file.endsWith(`${path.sep}LivelyProperties.json`)
+        ) {
           sync();
         }
       });

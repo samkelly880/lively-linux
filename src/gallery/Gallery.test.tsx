@@ -5,6 +5,7 @@ import { SELECTED_WALLPAPER_KEY } from '../storage';
 import type { WallpaperPack } from '../types';
 
 const { mockCatalog } = vi.hoisted(() => {
+  const extras = { properties: {}, audioEnabled: false };
   const catalog: WallpaperPack[] = [
     {
       id: 'fluid',
@@ -12,6 +13,7 @@ const { mockCatalog } = vi.hoisted(() => {
       badge: 'web',
       entryUrl: '/wallpapers/fluid/index.html',
       thumbnailUrl: '/wallpapers/fluid/thumbnail.svg',
+      ...extras,
     },
     {
       id: 'shader-demo',
@@ -19,6 +21,7 @@ const { mockCatalog } = vi.hoisted(() => {
       badge: 'shader',
       entryUrl: '/wallpapers/shader-demo/index.html',
       thumbnailUrl: '/wallpapers/shader-demo/thumbnail.svg',
+      ...extras,
     },
     {
       id: 'video-demo',
@@ -26,6 +29,7 @@ const { mockCatalog } = vi.hoisted(() => {
       badge: 'video',
       entryUrl: '/wallpapers/video-demo/index.html',
       thumbnailUrl: '/wallpapers/video-demo/thumbnail.svg',
+      ...extras,
     },
     {
       id: 'web-demo',
@@ -33,6 +37,7 @@ const { mockCatalog } = vi.hoisted(() => {
       badge: 'web',
       entryUrl: '/wallpapers/web-demo/index.html',
       thumbnailUrl: '/wallpapers/web-demo/thumbnail.svg',
+      ...extras,
     },
   ];
   return { mockCatalog: catalog };
@@ -40,6 +45,19 @@ const { mockCatalog } = vi.hoisted(() => {
 
 vi.mock('../catalog.generated.ts', () => ({
   generatedCatalog: mockCatalog,
+}));
+
+vi.mock('../runtime/host', () => ({
+  waitForWallpaperReady: () => ({
+    promise: Promise.resolve('ready' as const),
+    startTimeout: () => {},
+  }),
+  bootLivelyProperties: () => {},
+  valuesFromSchema: () => ({}),
+  postToWallpaper: () => {},
+  postLivelyProperty: () => {},
+  postLivelyMouse: () => {},
+  postLivelyAudio: () => {},
 }));
 
 import App from '../App';

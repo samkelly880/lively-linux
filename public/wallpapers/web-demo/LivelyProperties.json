@@ -1,0 +1,15 @@
+{
+  "speed": {
+    "type": "slider",
+    "text": "Speed",
+    "value": 1,
+    "min": 0.2,
+    "max": 2,
+    "step": 0.1
+  },
+  "accent": {
+    "type": "color",
+    "text": "Accent",
+    "value": "#4ea1ff"
+  }
+}
