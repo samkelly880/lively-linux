@@ -513,16 +513,26 @@ describe('shader-demo main.js', () => {
     const uniforms: Array<{ name: string; values: number[] }> = [];
     const gl = {
       ...stubGl(),
-      uniform1f(_loc: unknown, value: number) {
-        uniforms.push({ name: '1f', values: [value] });
+      getUniformLocation(_program: unknown, name: string) {
+        return name;
+      },
+      uniform1f(loc: unknown, value: number) {
+        uniforms.push({ name: String(loc), values: [value] });
       },
     };
     const canvas = drawingCanvas(320, 180);
     const session = runPack({ canvas, gl });
     expect(session.frames).toHaveLength(1);
+    canvas.listeners.pointermove({ offsetX: 40, offsetY: 20 });
     session.frames[0](1000);
-    const iTimeAfterFirst = uniforms.filter((entry) => entry.name === '1f').map((entry) => entry.values[0]);
-    expect(iTimeAfterFirst[0]).toBe(0);
+    session.frames[session.frames.length - 1](1016);
+    canvas.listeners.pointerleave({ offsetX: 0, offsetY: 0 });
+    const iTimeUploads = uniforms.filter((entry) => entry.name === 'iTime');
+    const warpUploads = uniforms.filter((entry) => entry.name === 'uWarp');
+    const iTimeBeforeHide = iTimeUploads[iTimeUploads.length - 1]?.values[0];
+    const warpBeforeHide = warpUploads[warpUploads.length - 1]?.values[0];
+    expect(iTimeBeforeHide).toBeCloseTo(0.016);
+    expect(warpBeforeHide).toBe(1);
 
     session.document.visibilityState = 'hidden';
     session.listeners.visibilitychange(new Event('visibilitychange'));
@@ -534,8 +544,10 @@ describe('shader-demo main.js', () => {
     expect(session.frames.length).toBeGreaterThan(framesWhileHidden);
     uniforms.length = 0;
     session.frames[session.frames.length - 1](8000);
-    const resumedTime = uniforms.find((entry) => entry.name === '1f')?.values[0];
-    expect(resumedTime).toBe(0);
+    const resumedTime = uniforms.find((entry) => entry.name === 'iTime')?.values[0];
+    const resumedWarp = uniforms.find((entry) => entry.name === 'uWarp')?.values[0];
+    expect(resumedTime).toBeCloseTo(0.016);
+    expect(resumedWarp).toBe(1);
   });
 
   it('ticks iTime on later frames even if the first rAF timestamp is 0', () => {
