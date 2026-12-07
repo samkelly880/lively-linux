@@ -18,7 +18,7 @@ function clampFluidValue(value, min, max) {
   return n;
 }
 
-function applyFluidProperty(config, name, val) {
+function applyFluidProperty(config, name, val, supportLinearFiltering) {
   if (!config) return config;
   if (name === 'speed') {
     var speed = clampFluidValue(val, FLUID_SPEED_MIN, FLUID_SPEED_MAX);
@@ -37,6 +37,10 @@ function applyFluidProperty(config, name, val) {
     config.colorIntensity = intensity;
     config.splatRgbScale = FLUID_SPLAT_RGB_AT_DEFAULT_COLOR * (intensity / FLUID_DEFAULT_COLOR_INTENSITY);
     config.BLOOM_INTENSITY = intensity;
+    return config;
+  }
+  if (name === 'bloom') {
+    config.BLOOM = (val === true || val === 1) && supportLinearFiltering !== false;
     return config;
   }
   return config;

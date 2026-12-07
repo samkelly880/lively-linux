@@ -50,6 +50,10 @@ Authors define Lively globals on the wallpaper window. They do not speak `postMe
 
 `LivelyProperties.json` is optional. A missing file is an empty schema. Invalid JSON or a non-object fails catalog generation (and therefore `npm test` / `npm run build`).
 
+The preview opens a right-hand Properties rail when the selected pack has at least one interactive control (`slider`, `color`, `dropdown`, `checkbox`). Labels render as headings in that rail. Unsupported types (`button`, `textbox`, `folderDropdown`, `fileDropdown`, and unknown types) are omitted from the rail; `folderDropdown` and `textbox` still boot from the schema through `livelyPropertyListener` as they did before.
+
+Changes apply immediately via `livelyPropertyListener`. Last values persist per wallpaper as `lively.properties.<packId>` in `localStorage`. Restore defaults writes the schema defaults, updates the controls, and posts those values to the wallpaper. Colour values are `#RRGGBB` only (no alpha / no `#AARRGGBB`). Dropdown values are item indexes, not the item strings. An audio visualizer pack and its schema belong to a later card.
+
 Audio is opt-in when `Arguments` contains the exact token `--audio`, or when `Type` is `webaudio` / numeric `2`. The preview does not capture microphone or tab audio yet.
 
 Classic scripts only: `type=module` packs are unsupported in this unique-origin iframe.

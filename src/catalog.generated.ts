@@ -23,6 +23,11 @@ export const generatedCatalog: WallpaperPack[] = [
         "min": 0,
         "max": 1,
         "step": 0.05
+      },
+      "bloom": {
+        "type": "checkbox",
+        "text": "Bloom",
+        "value": true
       }
     },
     "audioEnabled": false

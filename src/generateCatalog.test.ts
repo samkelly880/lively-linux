@@ -642,12 +642,15 @@ describe('parseAudioEnabled', () => {
 });
 
 describe('shell CSS contract', () => {
-  it('reserves a zero-width properties column', () => {
+  it('keeps a zero-width root column and opens 280px on .shell--properties', () => {
     const cssPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'App.css');
     const css = readFileSync(cssPath, 'utf8');
     expect(css).toContain('--properties-width: 0px;');
     expect(css).toContain('grid-template-columns: var(--gallery-width) minmax(0, 1fr) var(--properties-width, 0px);');
+    expect(css).toMatch(/\.shell\.shell--properties[\s\S]*--properties-width:\s*280px/);
     expect(css).toMatch(/\.properties-rail[\s\S]*pointer-events:\s*none/);
+    expect(css).toMatch(/\.shell--properties \.properties-rail[\s\S]*pointer-events:\s*auto/);
+    expect(css).toMatch(/\.shell--properties \.properties-rail[\s\S]*overflow:\s*auto/);
   });
 });
 
