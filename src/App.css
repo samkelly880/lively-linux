@@ -142,12 +142,117 @@ body {
   overflow: hidden;
 }
 
+.preview {
+  position: relative;
+  overflow: hidden;
+}
+
 .preview iframe {
   width: 100%;
   height: 100%;
   border: 0;
   display: block;
   background: #000;
+}
+
+.preview iframe.preview-iframe--blocked {
+  pointer-events: none;
+}
+
+.audio-prompt {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: 1.2rem;
+  background: color-mix(in srgb, black 58%, transparent);
+}
+
+.audio-prompt-card {
+  width: min(28rem, 100%);
+  padding: 1.1rem 1.15rem 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 94%, black);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+.audio-prompt-card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.audio-prompt-card p {
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.audio-prompt-error {
+  color: #ffb4a8;
+}
+
+.audio-prompt-actions {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.audio-prompt-actions button,
+.audio-chip-button {
+  padding: 0.48rem 0.7rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, white 6%, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+
+.audio-prompt-actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.audio-prompt-primary {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+.audio-prompt-hint {
+  margin: 0.05rem 0 0.1rem;
+  font-size: 0.78rem;
+}
+
+.audio-prompt-skip {
+  background: transparent;
+}
+
+.audio-chip {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.7rem;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: calc(100% - 1.4rem);
+  padding: 0.3rem 0.35rem 0.3rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 90%, black);
+}
+
+.audio-chip-status {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.audio-chip-button {
+  flex: none;
 }
 
 .properties-rail {
