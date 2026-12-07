@@ -665,5 +665,14 @@ describe('shell CSS contract', () => {
     expect(css).toMatch(/\.audio-chip\s*\{[^}]*position:\s*absolute/);
     expect(css).toMatch(/\.preview iframe\.preview-iframe--blocked\s*\{[^}]*pointer-events:\s*none/);
   });
+
+  it('lets the audio error colour beat the card paragraph colour', () => {
+    const cssPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'App.css');
+    const css = readFileSync(cssPath, 'utf8');
+    expect(css).toMatch(/\.audio-prompt-card p\s*\{[^}]*color:\s*var\(--muted\)/);
+    expect(css).toMatch(
+      /\.audio-prompt-card p\.audio-prompt-error\s*\{[^}]*color:\s*#ffb4a8/,
+    );
+  });
 });
 

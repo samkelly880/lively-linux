@@ -191,11 +191,11 @@ body {
   line-height: 1.45;
 }
 
-.audio-prompt-error {
+.audio-prompt-card p.audio-prompt-error {
   color: #ffb4a8;
 }
 
-.audio-prompt-error:empty {
+.audio-prompt-card p.audio-prompt-error:empty {
   margin: 0;
 }
 
