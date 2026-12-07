@@ -100,6 +100,18 @@ describe('PropertiesRail', () => {
     expect(onChange).toHaveBeenCalledWith('accent', '#112233');
   });
 
+  it('lowercases hex for the colour input', () => {
+    render(
+      <PropertiesRail
+        pack={packWith(schema)}
+        values={{ ...interactiveDefaults(schema), accent: '#4EA1FF' }}
+        onChange={() => {}}
+        onRestore={() => {}}
+      />,
+    );
+    expect(screen.getByLabelText('Accent')).toHaveValue('#4ea1ff');
+  });
+
   it('puts help on title and restores controlled DOM values', () => {
     const onRestore = vi.fn();
     render(<Harness pack={packWith(schema)} onRestore={onRestore} />);

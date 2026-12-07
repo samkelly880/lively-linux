@@ -16,7 +16,12 @@ function loadControls() {
   const ctx: Record<string, unknown> = {};
   vm.runInNewContext(readFileSync(path.join(packDir, 'fluid-controls.js'), 'utf8'), ctx);
   return ctx as {
-    applyFluidProperty: (config: Record<string, unknown>, name: string, val: unknown) => Record<string, unknown>;
+    applyFluidProperty: (
+      config: Record<string, unknown>,
+      name: string,
+      val: unknown,
+      supportLinearFiltering?: boolean,
+    ) => Record<string, unknown>;
     shouldPauseFluid: (state: string) => boolean;
     createFluidSimState: () => { hasSplat: boolean };
     noteFluidSplat: (state: { hasSplat: boolean }) => { hasSplat: boolean };
@@ -116,6 +121,19 @@ describe('fluid-controls.js', () => {
     expect(config.BLOOM).toBe(true);
     applyFluidProperty(config, 'bloom', 0);
     expect(config.BLOOM).toBe(false);
+  });
+
+  it('keeps bloom off when linear filtering is unsupported', () => {
+    const { applyFluidProperty } = loadControls();
+    const config: Record<string, unknown> = { BLOOM: false };
+    applyFluidProperty(config, 'bloom', true, false);
+    expect(config.BLOOM).toBe(false);
+    applyFluidProperty(config, 'bloom', 1, false);
+    expect(config.BLOOM).toBe(false);
+    applyFluidProperty(config, 'bloom', true, true);
+    expect(config.BLOOM).toBe(true);
+    applyFluidProperty(config, 'bloom', true);
+    expect(config.BLOOM).toBe(true);
   });
 
   it('pauses when the document is not visible', () => {
@@ -242,7 +260,7 @@ describe('fluid pack on disk', () => {
 
     const mainJs = readFileSync(path.join(packDir, 'main.js'), 'utf8');
     expect(mainJs).not.toMatch(/Number\s*\(\s*val\s*\)/);
-    expect(mainJs).toMatch(/applyFluidProperty\(config,\s*name,\s*val\)/);
+    expect(mainJs).toMatch(/applyFluidProperty\(config,\s*name,\s*val,\s*!!ext\.supportLinearFiltering\)/);
     expect(mainJs).toMatch(/if\s*\(\s*name\s*===\s*['"]bloom['"]\s*\)\s*updateKeywords\s*\(\s*\)/);
     const js = [
       readFileSync(path.join(packDir, 'fluid-controls.js'), 'utf8'),

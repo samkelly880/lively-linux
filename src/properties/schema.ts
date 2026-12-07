@@ -119,14 +119,21 @@ function parseSlider(name: string, entry: LivelyPropertyEntry): SliderControl | 
   };
 }
 
+function colorHex(value: string): string | null {
+  if (!COLOR_HEX.test(value)) return null;
+  return value.toLowerCase();
+}
+
 function parseColor(name: string, entry: LivelyPropertyEntry): ColorControl | null {
-  if (typeof entry.value !== 'string' || !COLOR_HEX.test(entry.value)) return null;
+  if (typeof entry.value !== 'string') return null;
+  const value = colorHex(entry.value);
+  if (!value) return null;
   return {
     name,
     type: 'color',
     text: controlText(name, entry),
     help: controlHelp(entry),
-    value: entry.value,
+    value,
   };
 }
 
@@ -251,7 +258,10 @@ function overlayValue(control: InteractiveControl, stored: unknown): unknown | u
     if (typeof stored === 'boolean') return stored;
     return undefined;
   }
-  if (typeof stored === 'string' && COLOR_HEX.test(stored)) return stored;
+  if (typeof stored === 'string') {
+    const hex = colorHex(stored);
+    if (hex) return hex;
+  }
   return undefined;
 }
 

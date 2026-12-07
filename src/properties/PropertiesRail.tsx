@@ -69,7 +69,7 @@ function PropertyWidget({
 
   if (entry.type === 'color') {
     const raw = currentValue(entry, values);
-    const value = typeof raw === 'string' && isColorHex(raw) ? raw : entry.value;
+    const value = typeof raw === 'string' && isColorHex(raw) ? raw.toLowerCase() : entry.value;
     return (
       <div className="property-control">
         <label htmlFor={id}>{entry.text}</label>

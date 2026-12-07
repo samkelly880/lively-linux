@@ -172,7 +172,7 @@ function bootFluid(gl, ext) {
     let rafId = 0;
 
     window.livelyPropertyListener = function (name, val) {
-        applyFluidProperty(config, name, val);
+        applyFluidProperty(config, name, val, !!ext.supportLinearFiltering);
         if (name === 'bloom') updateKeywords();
     };
 

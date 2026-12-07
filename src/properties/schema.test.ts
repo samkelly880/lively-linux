@@ -186,6 +186,13 @@ describe('mergePropertyValues', () => {
     expect(mergePropertyValues(schema, { accent: '#11223344' })).toMatchObject({ accent: '#4ea1ff' });
   });
 
+  it('normalizes uppercase hex for schema defaults and stored overlays', () => {
+    expect(interactiveDefaults({ accent: { type: 'color', value: '#4EA1FF' } })).toEqual({
+      accent: '#4ea1ff',
+    });
+    expect(mergePropertyValues(schema, { accent: '#AABBCC' })).toMatchObject({ accent: '#aabbcc' });
+  });
+
   it('drops removed keys and uses defaults when stored is not a plain object', () => {
     const defaults = interactiveDefaults(schema);
     expect(mergePropertyValues(schema, { gone: 1, speed: 1.2 })).toEqual({
