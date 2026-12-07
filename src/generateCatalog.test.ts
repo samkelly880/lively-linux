@@ -652,5 +652,27 @@ describe('shell CSS contract', () => {
     expect(css).toMatch(/\.shell--properties \.properties-rail[\s\S]*pointer-events:\s*auto/);
     expect(css).toMatch(/\.shell--properties \.properties-rail[\s\S]*overflow:\s*auto/);
   });
+
+  it('covers the preview with an absolute audio chooser and keeps the chip out of document flow', () => {
+    const cssPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'App.css');
+    const css = readFileSync(cssPath, 'utf8');
+    expect(css).toMatch(/\.preview\s*\{[^}]*position:\s*relative/);
+    expect(css).toMatch(/\.preview\s*\{[^}]*overflow:\s*hidden/);
+    expect(css).toMatch(/\.audio-prompt\s*\{[^}]*position:\s*absolute/);
+    expect(css).toMatch(/\.audio-prompt\s*\{[^}]*inset:\s*0/);
+    expect(css).toMatch(/\.audio-prompt\s*\{[^}]*z-index:\s*1/);
+    expect(css).not.toMatch(/\.audio-prompt\s*\{[^}]*position:\s*fixed/);
+    expect(css).toMatch(/\.audio-chip\s*\{[^}]*position:\s*absolute/);
+    expect(css).toMatch(/\.preview iframe\.preview-iframe--blocked\s*\{[^}]*pointer-events:\s*none/);
+  });
+
+  it('lets the audio error colour beat the card paragraph colour', () => {
+    const cssPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'App.css');
+    const css = readFileSync(cssPath, 'utf8');
+    expect(css).toMatch(/\.audio-prompt-card p\s*\{[^}]*color:\s*var\(--muted\)/);
+    expect(css).toMatch(
+      /\.audio-prompt-card p\.audio-prompt-error\s*\{[^}]*color:\s*#ffb4a8/,
+    );
+  });
 });
 

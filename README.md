@@ -52,9 +52,9 @@ Authors define Lively globals on the wallpaper window. They do not speak `postMe
 
 The preview opens a right-hand Properties rail when the selected pack has at least one interactive control (`slider`, `color`, `dropdown`, `checkbox`). Labels render as headings in that rail. Unsupported types (`button`, `textbox`, `folderDropdown`, `fileDropdown`, and unknown types) are omitted from the rail; `folderDropdown` and `textbox` still boot from the schema through `livelyPropertyListener` as they did before.
 
-Changes apply immediately via `livelyPropertyListener`. Last values persist per wallpaper as `lively.properties.<packId>` in `localStorage`. Restore defaults writes the schema defaults, updates the controls, and posts those values to the wallpaper. Colour values are `#RRGGBB` only (no alpha / no `#AARRGGBB`). Dropdown values are item indexes, not the item strings. An audio visualizer pack and its schema belong to a later card.
+Changes apply immediately via `livelyPropertyListener`. Last values persist per wallpaper as `lively.properties.<packId>` in `localStorage`. Restore defaults writes the schema defaults, updates the controls, and posts those values to the wallpaper. Colour values are `#RRGGBB` only (no alpha / no `#AARRGGBB`). Dropdown values are item indexes, not the item strings.
 
-Audio is opt-in when `Arguments` contains the exact token `--audio`, or when `Type` is `webaudio` / numeric `2`. The preview does not capture microphone or tab audio yet.
+Audio is opt-in when `Arguments` contains the exact token `--audio`, or when `Type` is `webaudio` / numeric `2`. Selecting an audio wallpaper shows an Audio input overlay on the preview: use the microphone, share a tab with audio, or skip and the wallpaper idles. Capture runs in the host (the wallpaper iframe stays `sandbox="allow-scripts"` only) and posts 128 Lively bands. Native PulseAudio/PipeWire capture for the GNOME engine is a later card.
 
 Classic scripts only: `type=module` packs are unsupported in this unique-origin iframe.
 
@@ -68,3 +68,4 @@ Packs:
 - `web-demo` — HTML/CSS orbs that follow the pointer and honour speed / accent properties, `Type`/`Badge` web, `FileName` `index.html`
 - `shader-demo` — Nebula, a WebGL deep-space wallpaper with a pointer gravity well (`Type` web, `Badge` shader)
 - `video-demo` — CSS/canvas stand-in (`Type`/`Badge` video). A later card will change `FileName` to a real video file.
+- `visualizer` — Spectrum, mirrored 2D bars driven by `livelyAudioListener` (`Type` webaudio, `Badge` web), with Sensitivity and Colour properties

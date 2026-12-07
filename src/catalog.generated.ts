@@ -71,6 +71,29 @@ export const generatedCatalog: WallpaperPack[] = [
     "audioEnabled": false
   },
   {
+    "id": "visualizer",
+    "title": "Spectrum",
+    "badge": "web",
+    "entryUrl": "/wallpapers/visualizer/index.html",
+    "thumbnailUrl": "/wallpapers/visualizer/thumbnail.svg",
+    "properties": {
+      "sensitivity": {
+        "text": "Sensitivity",
+        "type": "slider",
+        "value": 1,
+        "min": 0.2,
+        "max": 3,
+        "step": 0.1
+      },
+      "colour": {
+        "text": "Colour",
+        "type": "color",
+        "value": "#4ea1ff"
+      }
+    },
+    "audioEnabled": true
+  },
+  {
     "id": "web-demo",
     "title": "Web Demo",
     "badge": "web",
