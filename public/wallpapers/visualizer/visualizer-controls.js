@@ -10,6 +10,7 @@ var VISUALIZER_DEFAULT_SENSITIVITY = 1;
 var VISUALIZER_DEFAULT_COLOUR = '#4ea1ff';
 var VISUALIZER_COLOUR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 var VISUALIZER_IDLE_EASE_IN = 0.16;
+var VISUALIZER_IDLE_MAX_DT = 100;
 
 function clampVisualizerSensitivity(value) {
   var n = Number(value);
@@ -29,6 +30,8 @@ function createVisualizerState() {
     bands: bands,
     lastAudioAt: 0,
     idleMix: 1,
+    idleElapsed: 0,
+    idleAt: 0,
     reducedMotion: false,
   };
 }
@@ -65,11 +68,27 @@ function audioIsStale(nowMs, lastAudioAt) {
   return nowMs - lastAudioAt > VISUALIZER_STALE_MS;
 }
 
-function visualizerIdleHeight(index, nowMs, reducedMotion) {
-  var t = reducedMotion ? 0 : Number(nowMs) / 1000;
+function visualizerIdleHeight(index, elapsedMs, reducedMotion) {
+  var t = reducedMotion ? 0 : Number(elapsedMs) / 1000;
   if (!isFinite(t)) t = 0;
   var phase = index * 0.22 + t * 0.7;
   return 0.06 + 0.05 * (0.5 + 0.5 * Math.sin(phase));
+}
+
+function advanceVisualizerIdleElapsed(state, nowMs) {
+  var now = Number(nowMs);
+  if (!isFinite(now)) now = 0;
+  var prev = Number(state.idleAt);
+  if (!isFinite(prev) || prev <= 0) {
+    state.idleAt = now;
+    return state.idleElapsed;
+  }
+  var dt = now - prev;
+  state.idleAt = now;
+  if (dt > 0 && dt <= VISUALIZER_IDLE_MAX_DT) {
+    state.idleElapsed += dt;
+  }
+  return state.idleElapsed;
 }
 
 function maxVisualizerBand(state) {
@@ -95,10 +114,11 @@ function visualizerBarHeights(state, nowMs) {
   }
   var sensitivity = state.sensitivity;
   var mix = reduced && stale ? 1 : state.idleMix;
+  var elapsed = advanceVisualizerIdleElapsed(state, nowMs);
   for (i = 0; i < VISUALIZER_BAR_COUNT; i++) {
     var avg = (state.bands[i * 2] + state.bands[i * 2 + 1]) * 0.5;
     var liveH = Math.min(1, avg * sensitivity);
-    var idleH = Math.min(1, visualizerIdleHeight(i, nowMs, reduced) * sensitivity);
+    var idleH = Math.min(1, visualizerIdleHeight(i, elapsed, reduced) * sensitivity);
     var h = liveH * (1 - mix) + idleH * mix;
     if (h < 0) h = 0;
     if (h > 1) h = 1;

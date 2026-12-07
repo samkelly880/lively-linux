@@ -75,7 +75,14 @@ export function classifyMediaError(error: unknown): MediaErrorKind {
   if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'NotReadableError') {
     return 'denied';
   }
-  if (name === 'NotFoundError') return 'missing-api';
+  if (
+    name === 'NotFoundError' ||
+    name === 'NotSupportedError' ||
+    name === 'OverconstrainedError' ||
+    name === 'TypeError'
+  ) {
+    return 'missing-api';
+  }
   return 'denied';
 }
 

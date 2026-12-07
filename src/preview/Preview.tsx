@@ -134,6 +134,7 @@ export function Preview({ pack, values, iframeRef }: PreviewProps) {
     }
     setAudioError(result === 'no-audio-track' ? 'no-audio' : result);
     setAudioMode('chooser');
+    setFocusToken((token) => token + 1);
   }
 
   function skipPrompt() {

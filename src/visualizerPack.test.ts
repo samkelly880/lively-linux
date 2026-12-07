@@ -21,6 +21,8 @@ type VisualizerState = {
   bands: number[];
   lastAudioAt: number;
   idleMix: number;
+  idleElapsed: number;
+  idleAt: number;
   reducedMotion: boolean;
 };
 
@@ -155,8 +157,23 @@ describe('visualizer-controls.js', () => {
     const staleAt = 1000 + VISUALIZER_STALE_MS + 1;
     let heights = visualizerBarHeights(state, staleAt);
     for (let i = 0; i < 40; i++) heights = visualizerBarHeights(state, staleAt);
-    expect(heights[0]).toBeCloseTo(visualizerIdleHeight(0, staleAt, false) * state.sensitivity);
+    expect(heights[0]).toBeCloseTo(
+      visualizerIdleHeight(0, state.idleElapsed, false) * state.sensitivity,
+    );
     expect(heights[0]).not.toBeCloseTo(live[0]!);
+  });
+
+  it('does not jump idle phase across a long hidden gap', () => {
+    const { createVisualizerState, visualizerBarHeights } = loadControls();
+    const state = createVisualizerState();
+    visualizerBarHeights(state, 1000);
+    const beforeHide = visualizerBarHeights(state, 1016);
+    const elapsedBefore = state.idleElapsed;
+    const afterGap = visualizerBarHeights(state, 1016 + 8000);
+    expect(state.idleElapsed).toBe(elapsedBefore);
+    expect(afterGap[0]).toBeCloseTo(beforeHide[0]!);
+    visualizerBarHeights(state, 1016 + 8000 + 16);
+    expect(state.idleElapsed).toBe(elapsedBefore + 16);
   });
 
   it('pauses on hidden and prerender', () => {

@@ -349,6 +349,58 @@ describe('Preview audio overlay', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
+  it('returns focus to Use microphone after picker denial, no-audio share, and missing API', async () => {
+    let rejectMic: ((error: Error) => void) | undefined;
+    getUserMedia.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectMic = reject;
+        }),
+    );
+    renderPreview(audioPack);
+    const mic = screen.getByRole('button', { name: AUDIO_PROMPT_COPY.microphone });
+    await userEvent.click(mic);
+    mic.blur();
+    expect(mic).not.toHaveFocus();
+    rejectMic?.(Object.assign(new Error('nope'), { name: 'NotAllowedError' }));
+    expect(await screen.findByText(AUDIO_PROMPT_COPY.denied)).toBeInTheDocument();
+    expect(mic).toHaveFocus();
+
+    let resolveTab: ((stream: ReturnType<typeof fakeStream>) => void) | undefined;
+    getDisplayMedia.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveTab = resolve;
+        }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: AUDIO_PROMPT_COPY.tab }));
+    mic.blur();
+    expect(mic).not.toHaveFocus();
+    resolveTab?.(fakeStream(['video']));
+    expect(await screen.findByText(AUDIO_PROMPT_COPY.noAudio)).toBeInTheDocument();
+    expect(mic).toHaveFocus();
+
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: undefined,
+    });
+    mic.blur();
+    await userEvent.click(mic);
+    expect(await screen.findByText(AUDIO_PROMPT_COPY.missingApi)).toBeInTheDocument();
+    expect(mic).toHaveFocus();
+  });
+
+  it('mounts an empty assertive live region before filling error text', async () => {
+    getUserMedia.mockRejectedValueOnce(Object.assign(new Error('nope'), { name: 'NotAllowedError' }));
+    renderPreview(audioPack);
+    const live = document.querySelector('.audio-prompt-error');
+    expect(live).toHaveAttribute('aria-live', 'assertive');
+    expect(live).toHaveTextContent('');
+    await userEvent.click(screen.getByRole('button', { name: AUDIO_PROMPT_COPY.microphone }));
+    expect(await screen.findByText(AUDIO_PROMPT_COPY.denied)).toBeInTheDocument();
+    expect(live).toHaveTextContent(AUDIO_PROMPT_COPY.denied);
+  });
+
   it('shows the no-audio copy when a tab share has no audio track', async () => {
     getDisplayMedia.mockResolvedValueOnce(fakeStream(['video']));
     renderPreview(audioPack);

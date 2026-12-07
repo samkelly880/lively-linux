@@ -133,6 +133,44 @@ describe('startTabAudio', () => {
     await expect(startTabAudio(devices)).rejects.toThrow(NO_AUDIO_TRACK_ERROR);
     expect(stream.getVideoTracks()[0]?.stop).toHaveBeenCalled();
   });
+
+  it('retries getDisplayMedia with simple constraints after a rich-constraint TypeError', async () => {
+    const stream = fakeStream(['audio', 'video']);
+    const getDisplayMedia = vi
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error('bad constraint'), { name: 'TypeError' }))
+      .mockResolvedValueOnce(stream);
+    const devices = { getDisplayMedia } as unknown as MediaDevices;
+    const result = await startTabAudio(devices);
+    expect(getDisplayMedia).toHaveBeenNthCalledWith(1, tabAudioConstraints());
+    expect(getDisplayMedia).toHaveBeenNthCalledWith(2, { video: true, audio: true });
+    expect(result).toBe(stream);
+  });
+
+  it('retries getDisplayMedia after OverconstrainedError and NotSupportedError', async () => {
+    const stream = fakeStream(['audio', 'video']);
+    const getDisplayMedia = vi
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error('over'), { name: 'OverconstrainedError' }))
+      .mockResolvedValueOnce(stream)
+      .mockRejectedValueOnce(Object.assign(new Error('nope'), { name: 'NotSupportedError' }))
+      .mockResolvedValueOnce(stream);
+    const devices = { getDisplayMedia } as unknown as MediaDevices;
+    await startTabAudio(devices);
+    await startTabAudio(devices);
+    expect(getDisplayMedia).toHaveBeenCalledTimes(4);
+    expect(getDisplayMedia).toHaveBeenNthCalledWith(2, { video: true, audio: true });
+    expect(getDisplayMedia).toHaveBeenNthCalledWith(4, { video: true, audio: true });
+  });
+
+  it('does not retry getDisplayMedia after NotAllowedError', async () => {
+    const getDisplayMedia = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error('nope'), { name: 'NotAllowedError' }));
+    const devices = { getDisplayMedia } as unknown as MediaDevices;
+    await expect(startTabAudio(devices)).rejects.toMatchObject({ name: 'NotAllowedError' });
+    expect(getDisplayMedia).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('classifyMediaError', () => {
@@ -145,6 +183,15 @@ describe('classifyMediaError', () => {
       'denied',
     );
     expect(classifyMediaError(Object.assign(new Error('x'), { name: 'NotFoundError' }))).toBe(
+      'missing-api',
+    );
+    expect(classifyMediaError(Object.assign(new Error('x'), { name: 'TypeError' }))).toBe(
+      'missing-api',
+    );
+    expect(classifyMediaError(Object.assign(new Error('x'), { name: 'OverconstrainedError' }))).toBe(
+      'missing-api',
+    );
+    expect(classifyMediaError(Object.assign(new Error('x'), { name: 'NotSupportedError' }))).toBe(
       'missing-api',
     );
     expect(classifyMediaError(new Error(NO_AUDIO_TRACK_ERROR))).toBe('no-audio-track');

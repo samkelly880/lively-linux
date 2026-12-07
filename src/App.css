@@ -195,6 +195,10 @@ body {
   color: #ffb4a8;
 }
 
+.audio-prompt-error:empty {
+  margin: 0;
+}
+
 .audio-prompt-actions {
   display: grid;
   gap: 0.45rem;

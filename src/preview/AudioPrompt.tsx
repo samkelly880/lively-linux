@@ -103,11 +103,9 @@ export function AudioPrompt({
       <div className="audio-prompt-card">
         <h2 id="audio-prompt-title">{AUDIO_PROMPT_COPY.heading}</h2>
         <p>{AUDIO_PROMPT_COPY.body}</p>
-        {errorText ? (
-          <p className="audio-prompt-error" aria-live="assertive">
-            {errorText}
-          </p>
-        ) : null}
+        <p className="audio-prompt-error" aria-live="assertive">
+          {errorText ?? ''}
+        </p>
         <div className="audio-prompt-actions">
           <button
             ref={microphoneRef}
