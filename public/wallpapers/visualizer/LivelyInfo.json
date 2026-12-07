@@ -1,0 +1,10 @@
+{
+  "Title": "Spectrum",
+  "Desc": "Mirrored spectrum bars that react to Lively audio bands.",
+  "Thumbnail": "thumbnail.svg",
+  "FileName": "index.html",
+  "Author": "Lively Linux",
+  "License": "MIT",
+  "Type": "webaudio",
+  "Badge": "web"
+}
