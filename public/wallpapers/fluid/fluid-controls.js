@@ -39,6 +39,10 @@ function applyFluidProperty(config, name, val) {
     config.BLOOM_INTENSITY = intensity;
     return config;
   }
+  if (name === 'bloom') {
+    config.BLOOM = val === true || val === 1;
+    return config;
+  }
   return config;
 }
 

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 import {
   bootLivelyProperties,
   valuesFromSchema,
@@ -8,11 +8,14 @@ import type { WallpaperPack } from '../types';
 
 interface PreviewProps {
   pack: WallpaperPack | undefined;
+  values: Record<string, unknown>;
+  iframeRef: RefObject<HTMLIFrameElement | null>;
 }
 
-export function Preview({ pack }: PreviewProps) {
-  const iframeRef = useRef<HTMLIFrameElement>(null);
+export function Preview({ pack, values, iframeRef }: PreviewProps) {
   const startTimeoutRef = useRef<(() => void) | null>(null);
+  const valuesRef = useRef(values);
+  valuesRef.current = values;
 
   useLayoutEffect(() => {
     if (!pack) return;
@@ -20,9 +23,15 @@ export function Preview({ pack }: PreviewProps) {
     if (!frame) return;
 
     const abort = new AbortController();
-    const values = valuesFromSchema(pack.properties);
     let booted = false;
     let delay: ReturnType<typeof setTimeout> | undefined;
+
+    const boot = () => {
+      bootLivelyProperties(frame, {
+        ...valuesFromSchema(pack.properties),
+        ...valuesRef.current,
+      });
+    };
 
     const { promise, startTimeout } = waitForWallpaperReady({
       contentWindow: frame.contentWindow,
@@ -36,10 +45,10 @@ export function Preview({ pack }: PreviewProps) {
       if (status !== 'ready' && status !== 'timeout') return;
       if (booted) return;
       booted = true;
-      bootLivelyProperties(frame, values);
+      boot();
       delay = setTimeout(() => {
         if (abort.signal.aborted) return;
-        if (frame.contentWindow) bootLivelyProperties(frame, values);
+        if (frame.contentWindow) boot();
       }, 50);
     });
 
@@ -48,7 +57,7 @@ export function Preview({ pack }: PreviewProps) {
       startTimeoutRef.current = null;
       if (delay !== undefined) clearTimeout(delay);
     };
-  }, [pack]);
+  }, [pack?.id]);
 
   return (
     <section className="preview" aria-label="Desktop preview">

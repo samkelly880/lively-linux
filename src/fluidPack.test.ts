@@ -105,6 +105,19 @@ describe('fluid-controls.js', () => {
     expect(config).toEqual({ SPLAT_FORCE: 6000 });
   });
 
+  it('maps bloom to config.BLOOM from true/false and 1', () => {
+    const { applyFluidProperty } = loadControls();
+    const config: Record<string, unknown> = { BLOOM: true };
+    applyFluidProperty(config, 'bloom', false);
+    expect(config.BLOOM).toBe(false);
+    applyFluidProperty(config, 'bloom', true);
+    expect(config.BLOOM).toBe(true);
+    applyFluidProperty(config, 'bloom', 1);
+    expect(config.BLOOM).toBe(true);
+    applyFluidProperty(config, 'bloom', 0);
+    expect(config.BLOOM).toBe(false);
+  });
+
   it('pauses when the document is not visible', () => {
     const { shouldPauseFluid } = loadControls();
     expect(shouldPauseFluid('visible')).toBe(false);
@@ -211,6 +224,11 @@ describe('fluid pack on disk', () => {
       max: 1,
       step: 0.05,
     });
+    expect(props.bloom).toMatchObject({
+      type: 'checkbox',
+      text: 'Bloom',
+      value: true,
+    });
 
     const license = readFileSync(path.join(packDir, 'LICENSE'), 'utf8');
     expect(license).toContain('MIT License');
@@ -223,6 +241,9 @@ describe('fluid pack on disk', () => {
     expect(html).not.toMatch(/type=["']module["']/);
 
     const mainJs = readFileSync(path.join(packDir, 'main.js'), 'utf8');
+    expect(mainJs).not.toMatch(/Number\s*\(\s*val\s*\)/);
+    expect(mainJs).toMatch(/applyFluidProperty\(config,\s*name,\s*val\)/);
+    expect(mainJs).toMatch(/if\s*\(\s*name\s*===\s*['"]bloom['"]\s*\)\s*updateKeywords\s*\(\s*\)/);
     const js = [
       readFileSync(path.join(packDir, 'fluid-controls.js'), 'utf8'),
       mainJs,

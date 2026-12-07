@@ -172,7 +172,8 @@ function bootFluid(gl, ext) {
     let rafId = 0;
 
     window.livelyPropertyListener = function (name, val) {
-        applyFluidProperty(config, name, Number(val));
+        applyFluidProperty(config, name, val);
+        if (name === 'bloom') updateKeywords();
     };
 
     class Material {

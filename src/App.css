@@ -37,6 +37,10 @@ body {
   grid-template-columns: var(--gallery-width) minmax(0, 1fr) var(--properties-width, 0px);
 }
 
+.shell.shell--properties {
+  --properties-width: 280px;
+}
+
 .gallery {
   min-width: 0;
   padding: 1rem 0.9rem;
@@ -149,4 +153,93 @@ body {
 .properties-rail {
   padding: 0;
   pointer-events: none;
+}
+
+.shell--properties .properties-rail {
+  pointer-events: auto;
+  overflow: auto;
+  padding: 1rem 0.9rem;
+  border-left: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 92%, black);
+}
+
+.properties-rail h2 {
+  margin: 0 0 0.9rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.properties-rail .property-heading {
+  margin: 0.85rem 0 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.property-control {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0 0 0.85rem;
+}
+
+.property-control label {
+  font-size: 0.85rem;
+}
+
+.property-slider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.6rem;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.property-slider input[type='range'] {
+  width: 100%;
+}
+
+.property-slider output {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8rem;
+  color: var(--muted);
+  text-align: right;
+}
+
+.property-control select,
+.property-control input[type='color'] {
+  width: 100%;
+  max-width: 100%;
+  background: color-mix(in srgb, white 6%, transparent);
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  padding: 0.3rem 0.4rem;
+}
+
+.property-control input[type='color'] {
+  height: 2rem;
+  padding: 0.15rem;
+}
+
+.property-control--checkbox label {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.properties-restore {
+  margin-top: 0.35rem;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.45rem;
+  background: color-mix(in srgb, white 6%, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+
+.properties-restore:hover {
+  background: var(--surface-hover);
 }

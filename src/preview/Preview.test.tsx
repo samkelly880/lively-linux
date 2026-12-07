@@ -1,3 +1,4 @@
+import { createRef } from 'react';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WallpaperPack } from '../types';
@@ -32,6 +33,7 @@ const pack: WallpaperPack = {
     speed: { type: 'slider', value: 1 },
     palette: { type: 'dropdown', value: 0 },
     label: { type: 'label', value: 'Skip' },
+    folder: { type: 'folderDropdown', value: 'tex/' },
   },
 };
 
@@ -41,8 +43,14 @@ describe('Preview runtime boot', () => {
     waitForWallpaperReady.mockClear();
   });
 
-  it('keeps unique-origin sandbox and boots schema values after ready', async () => {
-    render(<Preview pack={pack} />);
+  it('keeps unique-origin sandbox and boots schema extras overlaid with passed values', async () => {
+    render(
+      <Preview
+        pack={pack}
+        values={{ speed: 1.6, palette: 0 }}
+        iframeRef={createRef<HTMLIFrameElement>()}
+      />,
+    );
     const iframe = screen.getByTitle('Web Demo');
     expect(iframe).toHaveAttribute('sandbox', 'allow-scripts');
     expect(iframe.getAttribute('sandbox')).not.toContain('allow-same-origin');
@@ -51,19 +59,43 @@ describe('Preview runtime boot', () => {
       expect(bootLivelyProperties).toHaveBeenCalled();
     });
     const values = bootLivelyProperties.mock.calls[0]?.[1];
-    expect(values).toEqual({ speed: 1, palette: 0 });
+    expect(values).toEqual({ speed: 1.6, palette: 0, folder: 'tex/' });
   });
 
-  it('re-posts the same boot values 50ms later', async () => {
+  it('lets passed interactive values win over schema defaults of the same name', async () => {
+    render(
+      <Preview
+        pack={pack}
+        values={{ speed: 9, folder: 'override/' }}
+        iframeRef={createRef<HTMLIFrameElement>()}
+      />,
+    );
+    await vi.waitFor(() => {
+      expect(bootLivelyProperties).toHaveBeenCalled();
+    });
+    expect(bootLivelyProperties.mock.calls[0]?.[1]).toMatchObject({
+      speed: 9,
+      folder: 'override/',
+      palette: 0,
+    });
+  });
+
+  it('re-posts the latest values 50ms later without re-booting on value rerenders', async () => {
     vi.useFakeTimers();
-    render(<Preview pack={pack} />);
+    const iframeRef = createRef<HTMLIFrameElement>();
+    const { rerender } = render(
+      <Preview pack={pack} values={{ speed: 1 }} iframeRef={iframeRef} />,
+    );
     await Promise.resolve();
     const before = bootLivelyProperties.mock.calls.length;
     expect(before).toBeGreaterThan(0);
+    rerender(<Preview pack={pack} values={{ speed: 1.8 }} iframeRef={iframeRef} />);
+    expect(bootLivelyProperties.mock.calls.length).toBe(before);
     vi.advanceTimersByTime(49);
     expect(bootLivelyProperties.mock.calls.length).toBe(before);
     vi.advanceTimersByTime(1);
     expect(bootLivelyProperties.mock.calls.length).toBeGreaterThan(before);
+    expect(bootLivelyProperties.mock.calls.at(-1)?.[1]).toMatchObject({ speed: 1.8, folder: 'tex/' });
     vi.useRealTimers();
   });
 });
