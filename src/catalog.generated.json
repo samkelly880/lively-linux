@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "id": "fluid",
+      "title": "Fluid",
+      "fileName": "index.html",
+      "badge": "web",
+      "audioEnabled": false,
+      "properties": {
+        "speed": {
+          "type": "slider",
+          "text": "Speed",
+          "value": 1,
+          "min": 0.2,
+          "max": 2,
+          "step": 0.1
+        },
+        "colorIntensity": {
+          "type": "slider",
+          "text": "Colour intensity",
+          "value": 0.8,
+          "min": 0,
+          "max": 1,
+          "step": 0.05
+        },
+        "bloom": {
+          "type": "checkbox",
+          "text": "Bloom",
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "shader-demo",
+      "title": "Nebula",
+      "fileName": "index.html",
+      "badge": "shader",
+      "audioEnabled": false,
+      "properties": {
+        "speed": {
+          "type": "slider",
+          "text": "Speed",
+          "value": 1,
+          "min": 0.2,
+          "max": 2,
+          "step": 0.1
+        },
+        "palette": {
+          "type": "dropdown",
+          "text": "Palette",
+          "value": 0,
+          "items": [
+            "Midnight",
+            "Ember",
+            "Ice",
+            "Magenta"
+          ]
+        }
+      }
+    },
+    {
+      "id": "video-demo",
+      "title": "Video Demo",
+      "fileName": "index.html",
+      "badge": "video",
+      "audioEnabled": false,
+      "properties": {}
+    },
+    {
+      "id": "visualizer",
+      "title": "Spectrum",
+      "fileName": "index.html",
+      "badge": "web",
+      "audioEnabled": true,
+      "properties": {
+        "sensitivity": {
+          "text": "Sensitivity",
+          "type": "slider",
+          "value": 1,
+          "min": 0.2,
+          "max": 3,
+          "step": 0.1
+        },
+        "colour": {
+          "text": "Colour",
+          "type": "color",
+          "value": "#4ea1ff"
+        }
+      }
+    },
+    {
+      "id": "web-demo",
+      "title": "Web Demo",
+      "fileName": "index.html",
+      "badge": "web",
+      "audioEnabled": false,
+      "properties": {
+        "speed": {
+          "type": "slider",
+          "text": "Speed",
+          "value": 1,
+          "min": 0.2,
+          "max": 2,
+          "step": 0.1
+        },
+        "accent": {
+          "type": "color",
+          "text": "Accent",
+          "value": "#4ea1ff"
+        }
+      }
+    }
+  ]
+}
