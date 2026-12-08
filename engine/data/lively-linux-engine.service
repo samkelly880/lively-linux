@@ -1,0 +1,12 @@
+[Unit]
+Description=Lively Linux wallpaper restore
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/lively-linux apply --last
+UnsetEnvironment=LIVELY_LINUX_DEBUG_WINDOW
+
+[Install]
+WantedBy=graphical-session.target

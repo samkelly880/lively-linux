@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.livelylinux.Engine" path="/org/livelylinux/Engine/">
+    <key name="last-pack-id" type="s">
+      <default>""</default>
+      <summary>Last applied wallpaper pack id</summary>
+      <description>Persisted so enable() can restore the live wallpaper after login.</description>
+    </key>
+    <key name="snapshot-present" type="b">
+      <default>false</default>
+      <summary>Whether a GNOME wallpaper snapshot exists</summary>
+    </key>
+    <key name="snapshot-picture-uri" type="s">
+      <default>""</default>
+      <summary>Saved picture-uri</summary>
+    </key>
+    <key name="snapshot-picture-uri-dark" type="s">
+      <default>""</default>
+      <summary>Saved picture-uri-dark</summary>
+    </key>
+    <key name="snapshot-picture-options" type="s">
+      <default>""</default>
+      <summary>Saved picture-options</summary>
+    </key>
+  </schema>
+</schemalist>
