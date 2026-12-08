@@ -72,7 +72,8 @@ describe('GNOME engine files', () => {
   it('spawns the renderer from the extension via WaylandClient and hides it without minimize', () => {
     const extension = read('engine/extension/extension.js');
     expect(extension).toContain('WaylandClient');
-    expect(extension).toContain('hide_from_window_list');
+    expect(extension).toContain('startWaylandClient');
+    expect(extension).toContain('markOwnedWindow');
     expect(extension).toContain('Clutter.Clone');
     expect(extension).toContain('_createBackgroundActor');
     expect(extension).toContain('_updateBackgrounds');
@@ -80,6 +81,7 @@ describe('GNOME engine files', () => {
     expect(extension).toContain('_terminateRenderer');
     expect(extension).not.toContain('minimize(');
     expect(extension).not.toContain('screen-shield-background');
+    expect(read('engine/extension/waylandClient.js')).toContain('hide_from_window_list');
   });
 
   it('keeps the optional systemd unit as a CLI oneshot that never Execs renderer.js', () => {
@@ -105,6 +107,7 @@ describe('GNOME engine files', () => {
     expect(installer).toContain('glib-compile-schemas');
     expect(installer).toContain('lively-runtime.js');
     expect(installer).toContain('gnome-extensions enable ${EXTENSION_UUID}');
+    expect(installer).toContain('waylandClient.js');
     expect(installer).not.toMatch(/spawnSync\(\s*'gnome-extensions'/);
   });
 
@@ -164,11 +167,13 @@ describe('GNOME engine files', () => {
 
   it('keeps the WaylandClient subprocess and kills it on disable', () => {
     const extension = read('engine/extension/extension.js');
-    expect(extension).toContain('get_subprocess');
-    expect(extension).toMatch(/this\._subprocess\s*=\s*this\._waylandClient\.spawnv/);
+    expect(extension).toContain('startWaylandClient');
     expect(extension).toContain('_waitNameGone');
     expect(extension).toContain('GetConnectionUnixProcessID');
     expect(extension).not.toMatch(/Gio\.Subprocess\.new\(argv/);
+    const helper = read('engine/extension/waylandClient.js');
+    expect(helper).toContain('get_subprocess');
+    expect(helper).toContain('spawnv(display, argv)');
   });
 
   it('lowers owned windows and clears their input region', () => {
@@ -195,6 +200,30 @@ describe('GNOME engine files', () => {
     const renderer = read('engine/renderer/renderer.js');
     expect(renderer).toContain('monitorLocalPointer');
     expect(renderer).toContain('metaMonitor');
+  });
+
+  it('constructs Shell 46-48 WaylandClient as new(context, launcher) then spawnv(display)', () => {
+    const helper = read('engine/extension/waylandClient.js');
+    expect(helper).toContain('WaylandClient.new(context, launcher)');
+    expect(helper).toContain('spawnv(display, argv)');
+    expect(helper).not.toMatch(/WaylandClient\.new\(launcher\)/);
+    expect(helper).not.toMatch(/WaylandClient\.new\(context\)/);
+    expect(helper).not.toContain('spawnv(context, argv)');
+
+    const extension = read('engine/extension/extension.js');
+    expect(extension).toContain('startWaylandClient(Meta.WaylandClient');
+    expect(extension).toContain('context: global.context');
+    expect(extension).toContain('display: global.display');
+    expect(extension).not.toMatch(/WaylandClient\.new\(launcher\)/);
+    expect(extension).not.toMatch(/WaylandClient\.new\(global\.context\)/);
+  });
+
+  it('marks owned windows desktop and sticky so they survive workspace switches', () => {
+    const extension = read('engine/extension/extension.js');
+    expect(extension).toContain('markOwnedWindow(this._waylandClient, window)');
+    const helper = read('engine/extension/waylandClient.js');
+    expect(helper).toContain('make_desktop');
+    expect(helper).toMatch(/window\.stick\(/);
   });
 });
 

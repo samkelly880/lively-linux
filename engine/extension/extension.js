@@ -11,6 +11,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import * as Workspace from 'resource:///org/gnome/shell/ui/workspace.js';
 import * as AltTab from 'resource:///org/gnome/shell/ui/altTab.js';
+import {markOwnedWindow, startWaylandClient} from './waylandClient.js';
 
 const EXTENSION_UUID = 'lively-linux@lively-linux';
 const ENGINE_BUS_NAME = 'org.livelylinux.Engine';
@@ -307,21 +308,14 @@ export default class LivelyLinuxExtension extends Extension {
         launcher.unsetenv('LIVELY_LINUX_DEBUG_WINDOW');
 
         try {
-            if (typeof Meta.WaylandClient.new_subprocess === 'function') {
-                this._waylandClient = Meta.WaylandClient.new_subprocess(global.context, launcher, argv);
-                this._subprocess = this._waylandClient.get_subprocess();
-            } else {
-                try {
-                    this._waylandClient = Meta.WaylandClient.new(launcher);
-                } catch {
-                    this._waylandClient = Meta.WaylandClient.new(global.context);
-                }
-                try {
-                    this._subprocess = this._waylandClient.spawnv(global.display, argv);
-                } catch {
-                    this._subprocess = this._waylandClient.spawnv(global.context, argv);
-                }
-            }
+            const started = startWaylandClient(Meta.WaylandClient, {
+                context: global.context,
+                display: global.display,
+                launcher,
+                argv,
+            });
+            this._waylandClient = started.client;
+            this._subprocess = started.subprocess;
         } catch (error) {
             logError(error, 'lively-linux: WaylandClient spawn failed');
             this._waylandClient = null;
@@ -483,11 +477,7 @@ export default class LivelyLinuxExtension extends Extension {
     _maybeTrackWindow(window) {
         if (!this._isLivelyWindow(window))
             return;
-        try {
-            this._waylandClient?.hide_from_window_list?.(window);
-        } catch {
-            // X11 or older mutter
-        }
+        markOwnedWindow(this._waylandClient, window);
         this._lowerAndHollow(window);
         const actor = window.get_compositor_private();
         if (!actor)
