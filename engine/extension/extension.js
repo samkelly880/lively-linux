@@ -11,7 +11,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import * as Workspace from 'resource:///org/gnome/shell/ui/workspace.js';
 import * as AltTab from 'resource:///org/gnome/shell/ui/altTab.js';
-import {cloneParentActor, refreshBackgrounds} from './backgroundClone.js';
+import {cloneParentActor, liveCloneCount, pruneStaleClones, refreshBackgrounds} from './backgroundClone.js';
 import {killRendererChild, markOwnedWindow, startWaylandClient} from './waylandClient.js';
 
 const EXTENSION_UUID = 'lively-linux@lively-linux';
@@ -385,22 +385,6 @@ export default class LivelyLinuxExtension extends Extension {
         this._sourceActors.clear();
     }
 
-    _engineProxy() {
-        try {
-            return Gio.DBusProxy.new_sync(
-                Gio.DBus.session,
-                PROXY_FLAGS,
-                null,
-                ENGINE_BUS_NAME,
-                ENGINE_OBJECT_PATH,
-                ENGINE_BUS_NAME,
-                null
-            );
-        } catch {
-            return null;
-        }
-    }
-
     _isLivelyWindow(window) {
         if (!window)
             return false;
@@ -659,7 +643,7 @@ export default class LivelyLinuxExtension extends Extension {
     }
 
     _clearManagerClone(manager) {
-        const clone = this._clones.get(manager) || manager._livelyLinuxClone;
+        const clone = this._clones.get(manager) || manager?._livelyLinuxClone;
         if (clone) {
             try {
                 clone.destroy();
@@ -668,10 +652,16 @@ export default class LivelyLinuxExtension extends Extension {
             }
         }
         this._clones.delete(manager);
-        manager._livelyLinuxClone = null;
+        try {
+            if (manager)
+                manager._livelyLinuxClone = null;
+        } catch {
+            // manager already disposed
+        }
     }
 
     _syncClones() {
+        this._pruneClones();
         for (const manager of this._desktopManagers())
             this._attachClone(manager);
         this._maybeAck();
@@ -685,20 +675,18 @@ export default class LivelyLinuxExtension extends Extension {
         this._clones.clear();
     }
 
-    _cloneCount() {
-        let count = 0;
-        for (const clone of this._clones.values()) {
-            if (clone)
-                count += 1;
-        }
-        return count;
+    _pruneClones() {
+        pruneStaleClones(this._clones, this._desktopManagers(), manager => {
+            this._clearManagerClone(manager);
+        });
     }
 
     _maybeAck() {
         if (!this._generation || !this._exported)
             return;
+        this._pruneClones();
         const managers = this._desktopManagers();
-        const cloneCount = this._cloneCount();
+        const cloneCount = liveCloneCount(this._clones, managers);
         if (managers.length === 0 || cloneCount < managers.length)
             return;
         this._exported.emit_signal(
@@ -707,9 +695,28 @@ export default class LivelyLinuxExtension extends Extension {
         );
     }
 
+    _requestRendererLayout() {
+        const engine = this._cachedEngineProxy;
+        if (!engine)
+            return;
+        try {
+            engine.call(
+                'SyncLayout',
+                null,
+                Gio.DBusCallFlags.NO_AUTO_START,
+                2000,
+                null,
+                null
+            );
+        } catch {
+            // renderer not up
+        }
+    }
+
     _onMonitorsChanged() {
         this._placeWindows();
         this._refreshBackgrounds();
+        this._requestRendererLayout();
     }
 
     _startPointerPump() {

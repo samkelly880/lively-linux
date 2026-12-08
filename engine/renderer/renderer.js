@@ -35,7 +35,9 @@ import {
     cloneAckSatisfied,
     mimeForFileName,
     monitorLocalPointer,
+    monitorSlotPlan,
     parseWallpaperUrlPath,
+    shouldSyncLiveWallpaperSlots,
     valuesFromSchema,
 } from '../lib/policy.js';
 import {loadEngineSettings} from '../lib/settings.js';
@@ -127,6 +129,7 @@ class RendererHost {
         this._startSoup();
         this._ownEngineName();
         this._subscribeCloneAck();
+        this._watchMonitors();
     }
 
     _startSoup() {
@@ -222,6 +225,10 @@ class RendererHost {
             cloneCount: this.lastCloneCount,
             monitorCount: this.windows.length,
         });
+    }
+
+    SyncLayout() {
+        this._syncMonitorSlots();
     }
 
     SetPointer(monitor, x, y) {
@@ -333,11 +340,33 @@ class RendererHost {
         return list;
     }
 
+    _watchMonitors() {
+        try {
+            const display = Gdk.Display.get_default();
+            const model = display.get_monitors();
+            model.connect('items-changed', () => this._syncMonitorSlots());
+        } catch {
+            // Gdk model missing
+        }
+    }
+
+    _syncMonitorSlots() {
+        if (!shouldSyncLiveWallpaperSlots(this.pack))
+            return;
+        const before = this.windows.length;
+        this._ensureWindows();
+        const created = Math.max(0, this.windows.length - before);
+        if (created > 0)
+            this._loadViewsFrom(before);
+        this._emitApplyStarted();
+    }
+
     _ensureWindows() {
         const monitors = this._monitors();
-        while (this.windows.length > monitors.length)
+        const plan = monitorSlotPlan(this.windows.length, monitors.length);
+        for (let i = 0; i < plan.destroy; i++)
             this._destroySlot(this.windows.pop());
-        while (this.windows.length < monitors.length)
+        for (let i = 0; i < plan.create; i++)
             this.windows.push(this._createSlot(this.windows.length, monitors[this.windows.length]));
         for (let i = 0; i < this.windows.length; i++) {
             const geo = monitors[i].get_geometry();
@@ -441,11 +470,16 @@ class RendererHost {
     }
 
     _loadViews() {
+        this._loadViewsFrom(0);
+    }
+
+    _loadViewsFrom(startIndex) {
         if (!this.pack)
             return;
         const fileName = this.pack.fileName.split('/').map(encodeURIComponent).join('/');
         const url = `http://127.0.0.1:${this.port}/wallpapers/${encodeURIComponent(this.pack.id)}/${fileName}`;
-        for (const slot of this.windows) {
+        for (let i = startIndex; i < this.windows.length; i++) {
+            const slot = this.windows[i];
             this._armBootTimeout(slot.view);
             slot.view.load_uri(url);
         }

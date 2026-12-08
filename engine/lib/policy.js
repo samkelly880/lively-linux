@@ -47,6 +47,19 @@ export function shouldTakeSnapshot(snapshotPresent) {
     return snapshotPresent !== true;
 }
 
+export function monitorSlotPlan(windowCount, monitorCount) {
+    const windows = Math.max(0, Number(windowCount) || 0);
+    const monitors = Math.max(0, Number(monitorCount) || 0);
+    return {
+        destroy: Math.max(0, windows - monitors),
+        create: Math.max(0, monitors - windows),
+    };
+}
+
+export function shouldSyncLiveWallpaperSlots(pack) {
+    return Boolean(pack);
+}
+
 export function cloneAckSatisfied(input) {
     return input.generation > 0 &&
         input.ackGeneration === input.generation &&

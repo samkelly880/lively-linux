@@ -18,6 +18,7 @@ import {
   applyFailClosedMessage,
   cloneAckSatisfied,
   confinedFileUnderPack,
+  monitorSlotPlan,
   ENGINE_CATALOG_VERSION,
   EXTENSION_UUID,
   GNOME_SNAPSHOT_KEYS,
@@ -28,6 +29,7 @@ import {
   parseWallpaperUrlPath,
   resolveHtmlPackFromDisk,
   serializeEngineCatalogJson,
+  shouldSyncLiveWallpaperSlots,
   shouldTakeSnapshot,
   wallpaperSearchRoots,
   engineInstallLayout,
@@ -101,6 +103,16 @@ describe('snapshot policy', () => {
       'picture-uri-dark',
       'picture-options',
     ]);
+  });
+});
+
+describe('monitorSlotPlan', () => {
+  it('creates a WebView slot when a monitor is added after Apply', () => {
+    expect(monitorSlotPlan(1, 2)).toEqual({ destroy: 0, create: 1 });
+    expect(monitorSlotPlan(2, 1)).toEqual({ destroy: 1, create: 0 });
+    expect(monitorSlotPlan(2, 2)).toEqual({ destroy: 0, create: 0 });
+    expect(shouldSyncLiveWallpaperSlots(null)).toBe(false);
+    expect(shouldSyncLiveWallpaperSlots({ id: 'fluid' })).toBe(true);
   });
 });
 

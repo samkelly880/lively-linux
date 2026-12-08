@@ -15,6 +15,7 @@ export const ENGINE_IFACE_XML = `
       <arg type="d" name="x" direction="in"/>
       <arg type="d" name="y" direction="in"/>
     </method>
+    <method name="SyncLayout"/>
     <signal name="ApplyStarted">
       <arg type="u" name="generation"/>
       <arg type="i" name="monitorCount"/>

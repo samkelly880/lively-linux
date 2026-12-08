@@ -106,6 +106,22 @@ export function shouldTakeSnapshot(snapshotPresent: boolean): boolean {
   return snapshotPresent !== true;
 }
 
+export function monitorSlotPlan(
+  windowCount: number,
+  monitorCount: number,
+): { destroy: number; create: number } {
+  const windows = Math.max(0, Number(windowCount) || 0);
+  const monitors = Math.max(0, Number(monitorCount) || 0);
+  return {
+    destroy: Math.max(0, windows - monitors),
+    create: Math.max(0, monitors - windows),
+  };
+}
+
+export function shouldSyncLiveWallpaperSlots(pack: unknown): boolean {
+  return Boolean(pack);
+}
+
 export function cloneAckSatisfied(input: {
   generation: number;
   ackGeneration: number;

@@ -249,6 +249,35 @@ describe('GNOME engine files', () => {
     expect(extension).not.toMatch(/iteration\(false\)/);
   });
 
+  it('acks only live clones parented on current desktop managers', () => {
+    const extension = read('engine/extension/extension.js');
+    expect(extension).toContain('liveCloneCount');
+    expect(extension).toContain('pruneStaleClones');
+    expect(read('engine/extension/backgroundClone.js')).toContain('isLiveClone');
+    expect(extension).not.toMatch(/_cloneCount\(\)/);
+  });
+
+  it('syncs renderer slots when a monitor is added after Apply', () => {
+    const renderer = read('engine/renderer/renderer.js');
+    const extension = read('engine/extension/extension.js');
+    const dbus = read('engine/lib/dbus.js');
+    expect(dbus).toContain('SyncLayout');
+    expect(renderer).toContain('SyncLayout');
+    expect(renderer).toContain("connect('items-changed'");
+    expect(renderer).toContain('_syncMonitorSlots');
+    expect(renderer).toContain('shouldSyncLiveWallpaperSlots');
+    expect(renderer).toContain('monitorSlotPlan');
+    expect(extension).toMatch(/call\(\s*'SyncLayout'/);
+    expect(extension).toContain('_requestRendererLayout');
+  });
+
+  it('does not keep an unused synchronous _engineProxy helper', () => {
+    const extension = read('engine/extension/extension.js');
+    expect(extension).not.toContain('_engineProxy');
+    expect(extension).toContain('_cachedEngineProxy');
+    expect(extension).toContain('_onEngineAppeared');
+  });
+
   it('documents Wayland-only spawn and X11 fail-closed in the README', () => {
     const readme = read('README.md');
     expect(readme).toMatch(/Wayland-only/i);
