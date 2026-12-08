@@ -49,6 +49,10 @@ function main(): void {
     path.join(repoRoot, 'engine/extension/waylandClient.js'),
     path.join(extensionDest, 'waylandClient.js'),
   );
+  copyFile(
+    path.join(repoRoot, 'engine/extension/backgroundClone.js'),
+    path.join(extensionDest, 'backgroundClone.js'),
+  );
 
   copyFile(path.join(repoRoot, 'engine/renderer/renderer.js'), layout.rendererJs);
   copyFile(path.join(repoRoot, 'engine/renderer/lively-linux'), layout.cli);

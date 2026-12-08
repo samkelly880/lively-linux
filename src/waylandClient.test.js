@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  killRendererChild,
   markOwnedWindow,
   startWaylandClient,
 } from '../engine/extension/waylandClient.js';
@@ -70,5 +71,17 @@ describe('WaylandClient helper', () => {
     expect(client.make_desktop).toHaveBeenCalledWith(window);
     expect(window.stick).toHaveBeenCalledTimes(1);
     expect(client.hide_from_window_list).toHaveBeenCalledWith(window);
+  });
+
+  it('kills the stored subprocess without waiting or iterating the Shell loop', () => {
+    const subprocess = {
+      send_signal: vi.fn(),
+      force_exit: vi.fn(),
+      wait: vi.fn(),
+    };
+    killRendererChild(subprocess);
+    expect(subprocess.send_signal).toHaveBeenCalledWith(15);
+    expect(subprocess.force_exit).toHaveBeenCalledTimes(1);
+    expect(subprocess.wait).not.toHaveBeenCalled();
   });
 });

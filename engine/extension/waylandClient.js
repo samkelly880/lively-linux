@@ -37,3 +37,21 @@ export function markOwnedWindow(client, window) {
         // X11 or Shell 49
     }
 }
+
+/**
+ * Tear down the stored Wayland client without blocking the Shell thread.
+ * disable() runs on lock (session-modes: user). Do not wait(), usleep, or
+ * iterate the main context.
+ */
+export function killRendererChild(subprocess) {
+    try {
+        subprocess?.send_signal?.(15);
+    } catch {
+        // already gone
+    }
+    try {
+        subprocess?.force_exit?.();
+    } catch {
+        // already gone
+    }
+}

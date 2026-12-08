@@ -28,7 +28,7 @@ The hawk-dev preview cannot paint a GNOME desktop wallpaper. Use the native engi
 
 ## GNOME engine
 
-A GNOME Shell extension clones mapped GTK4 + WebKitGTK renderer windows onto the desktop background (Wayland first, X11 best-effort). This is not gtk-layer-shell.
+A GNOME Shell extension clones mapped GTK4 + WebKitGTK renderer windows onto the desktop background. The engine is Wayland-only on Shell 46–49. An X11 session fails closed at `EnsureRenderer` because spawn uses `Meta.WaylandClient`. This is not gtk-layer-shell.
 
 Packages:
 

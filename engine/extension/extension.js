@@ -11,7 +11,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import * as Workspace from 'resource:///org/gnome/shell/ui/workspace.js';
 import * as AltTab from 'resource:///org/gnome/shell/ui/altTab.js';
-import {markOwnedWindow, startWaylandClient} from './waylandClient.js';
+import {cloneParentActor, refreshBackgrounds} from './backgroundClone.js';
+import {killRendererChild, markOwnedWindow, startWaylandClient} from './waylandClient.js';
 
 const EXTENSION_UUID = 'lively-linux@lively-linux';
 const ENGINE_BUS_NAME = 'org.livelylinux.Engine';
@@ -121,6 +122,7 @@ export default class LivelyLinuxExtension extends Extension {
         this._laterId = 0;
         this._loginApplyId = 0;
         this._loginApplyPending = false;
+        this._bgSyncGeneration = 0;
         this._restoreGetWindows = null;
         this._injectionManager = new InjectionManager();
 
@@ -149,6 +151,7 @@ export default class LivelyLinuxExtension extends Extension {
     }
 
     disable() {
+        this._bgSyncGeneration = (this._bgSyncGeneration || 0) + 1;
         this._cancelLoginApply();
         this._stopPointerPump();
         this._unwatchEngineName();
@@ -354,44 +357,28 @@ export default class LivelyLinuxExtension extends Extension {
             Gio.Subprocess.new(
                 ['kill', `-${sig}`, String(pid)],
                 Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE
-            ).wait(null);
+            );
         } catch {
             // process already gone
         }
     }
 
-    _waitNameGone(timeoutMs) {
-        const deadline = GLib.get_monotonic_time() + timeoutMs * 1000;
-        const ctx = GLib.MainContext.default();
-        while (nameHasOwner(ENGINE_BUS_NAME) && GLib.get_monotonic_time() < deadline) {
-            ctx.iteration(false);
-            GLib.usleep(20 * 1000);
-        }
-        return !nameHasOwner(ENGINE_BUS_NAME);
-    }
-
     _terminateRenderer() {
         try {
-            const engine = this._cachedEngineProxy || this._engineProxy();
-            engine?.call_sync('Stop', null, Gio.DBusCallFlags.NO_AUTO_START, 1500, null);
+            this._cachedEngineProxy?.call(
+                'Stop',
+                null,
+                Gio.DBusCallFlags.NO_AUTO_START,
+                1500,
+                null,
+                null
+            );
         } catch {
             // engine already gone
         }
-        try {
-            this._subprocess?.send_signal(15);
-        } catch {
-            // ignore
-        }
-        const pid = this._pidOfBusName(ENGINE_BUS_NAME);
-        this._killPid(pid, 15);
-        this._waitNameGone(400);
-        try {
-            this._subprocess?.force_exit();
-        } catch {
-            // ignore
-        }
+        killRendererChild(this._subprocess);
+        this._killPid(this._pidOfBusName(ENGINE_BUS_NAME), 15);
         this._killPid(this._pidOfBusName(ENGINE_BUS_NAME), 9);
-        this._waitNameGone(800);
         this._subprocess = null;
         this._waylandClient = null;
         this._cachedEngineProxy = null;
@@ -539,16 +526,50 @@ export default class LivelyLinuxExtension extends Extension {
             original => {
                 return function (...args) {
                     const actor = original.call(this, ...args);
-                    extension._attachClone(this);
+                    extension._watchManagerChanged(this);
+                    extension._attachClone(this, actor);
                     return actor;
                 };
             }
         );
+        this._refreshBackgrounds();
+    }
+
+    _refreshBackgrounds() {
+        const token = ++this._bgSyncGeneration;
+        refreshBackgrounds(
+            () => Main.layoutManager._updateBackgrounds(),
+            () => {
+                if (this._bgSyncGeneration !== token || !this._injectionManager)
+                    return;
+                this._syncClones();
+            }
+        );
+    }
+
+    _watchManagerChanged(manager) {
+        if (manager._livelyLinuxChangedId)
+            return;
         try {
-            Main.layoutManager._updateBackgrounds();
-        } catch (error) {
-            logError(error, 'lively-linux: could not recreate backgrounds');
+            manager._livelyLinuxChangedId = manager.connect('changed', () => {
+                if (!this._injectionManager)
+                    return;
+                this._attachClone(manager);
+            });
+        } catch {
+            // EventEmitter missing
         }
+    }
+
+    _unwatchManager(manager) {
+        if (!manager?._livelyLinuxChangedId)
+            return;
+        try {
+            manager.disconnect(manager._livelyLinuxChangedId);
+        } catch {
+            // already disconnected
+        }
+        manager._livelyLinuxChangedId = 0;
     }
 
     _installOverviewFilters() {
@@ -613,13 +634,14 @@ export default class LivelyLinuxExtension extends Extension {
         return null;
     }
 
-    _attachClone(manager) {
+    _attachClone(manager, createdActor) {
         const group = Main.layoutManager._backgroundGroup;
         if (group && manager._container && manager._container !== group)
             return;
+        this._watchManagerChanged(manager);
         this._clearManagerClone(manager);
         const source = this._actorForMonitor(manager._monitorIndex);
-        const parent = manager.backgroundActor;
+        const parent = cloneParentActor(createdActor, manager);
         if (!source || !parent)
             return;
         const clone = new Clutter.Clone({
@@ -656,8 +678,10 @@ export default class LivelyLinuxExtension extends Extension {
     }
 
     _destroyClones() {
-        for (const manager of this._desktopManagers())
+        for (const manager of this._desktopManagers()) {
+            this._unwatchManager(manager);
             this._clearManagerClone(manager);
+        }
         this._clones.clear();
     }
 
@@ -685,11 +709,7 @@ export default class LivelyLinuxExtension extends Extension {
 
     _onMonitorsChanged() {
         this._placeWindows();
-        try {
-            Main.layoutManager._updateBackgrounds();
-        } catch {
-            this._syncClones();
-        }
+        this._refreshBackgrounds();
     }
 
     _startPointerPump() {

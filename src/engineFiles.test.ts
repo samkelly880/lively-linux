@@ -131,12 +131,14 @@ describe('GNOME engine files', () => {
 
   it('attaches clones using Shell 46–49 BackgroundManager fields', () => {
     const extension = read('engine/extension/extension.js');
+    const helper = read('engine/extension/backgroundClone.js');
     expect(extension).toContain('manager._container');
     expect(extension).toContain('manager._monitorIndex');
-    expect(extension).toContain('manager.backgroundActor');
+    expect(helper).toContain('manager.backgroundActor');
     expect(extension).not.toMatch(/manager\.container ===/);
     expect(extension).not.toMatch(/manager\.monitorIndex/);
     expect(extension).not.toContain('manager._backgroundActor');
+    expect(helper).not.toContain('manager._backgroundActor');
   });
 
   it('keeps GJS wallpaper search roots aligned with enginePolicy', () => {
@@ -168,12 +170,13 @@ describe('GNOME engine files', () => {
   it('keeps the WaylandClient subprocess and kills it on disable', () => {
     const extension = read('engine/extension/extension.js');
     expect(extension).toContain('startWaylandClient');
-    expect(extension).toContain('_waitNameGone');
+    expect(extension).toContain('killRendererChild');
     expect(extension).toContain('GetConnectionUnixProcessID');
     expect(extension).not.toMatch(/Gio\.Subprocess\.new\(argv/);
     const helper = read('engine/extension/waylandClient.js');
     expect(helper).toContain('get_subprocess');
     expect(helper).toContain('spawnv(display, argv)');
+    expect(helper).toContain('killRendererChild');
   });
 
   it('lowers owned windows and clears their input region', () => {
@@ -224,6 +227,34 @@ describe('GNOME engine files', () => {
     const helper = read('engine/extension/waylandClient.js');
     expect(helper).toContain('make_desktop');
     expect(helper).toMatch(/window\.stick\(/);
+  });
+
+  it('parents clones on the created actor and resyncs after backgrounds settle', () => {
+    const extension = read('engine/extension/extension.js');
+    expect(extension).toContain("from './backgroundClone.js'");
+    expect(extension).toMatch(/_attachClone\(this,\s*actor\)/);
+    expect(extension).toContain('cloneParentActor');
+    expect(extension).toContain("connect('changed'");
+    expect(extension).toContain('refreshBackgrounds');
+    expect(extension).not.toMatch(/extension\._attachClone\(this\);/);
+    const installer = read('scripts/engine-install.ts');
+    expect(installer).toContain('backgroundClone.js');
+  });
+
+  it('does not sleep or re-enter the Shell main loop on disable', () => {
+    const extension = read('engine/extension/extension.js');
+    expect(extension).toContain('killRendererChild');
+    expect(extension).not.toContain('_waitNameGone');
+    expect(extension).not.toContain('usleep');
+    expect(extension).not.toMatch(/iteration\(false\)/);
+  });
+
+  it('documents Wayland-only spawn and X11 fail-closed in the README', () => {
+    const readme = read('README.md');
+    expect(readme).toMatch(/Wayland-only/i);
+    expect(readme).toContain('EnsureRenderer');
+    expect(readme).toMatch(/X11 session fails closed/);
+    expect(readme).not.toMatch(/X11 best-effort/);
   });
 });
 
