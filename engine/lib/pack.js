@@ -159,10 +159,8 @@ export function wallpaperSearchRoots(env = processEnv(), checkoutRoot) {
         roots.push(joinPath(xdg, 'lively-linux', 'wallpapers'));
     roots.push('/usr/share/lively-linux/wallpapers');
     const livelyRoot = env.LIVELY_LINUX_ROOT || checkoutRoot;
-    if (livelyRoot) {
-        roots.push(joinPath(livelyRoot, 'wallpapers'));
+    if (livelyRoot)
         roots.push(joinPath(livelyRoot, 'public', 'wallpapers'));
-    }
     return roots;
 }
 

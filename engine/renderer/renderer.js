@@ -1,6 +1,7 @@
 #!/usr/bin/env -S gjs -m
 // SPDX-License-Identifier: MIT
 
+import cairo from 'gi://cairo';
 import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -30,7 +31,13 @@ import {
     resolveHtmlPackFromDisk,
     wallpaperSearchRoots,
 } from '../lib/pack.js';
-import {cloneAckSatisfied, mimeForFileName, parseWallpaperUrlPath, valuesFromSchema} from '../lib/policy.js';
+import {
+    cloneAckSatisfied,
+    mimeForFileName,
+    monitorLocalPointer,
+    parseWallpaperUrlPath,
+    valuesFromSchema,
+} from '../lib/policy.js';
 import {loadEngineSettings} from '../lib/settings.js';
 
 const decoder = new TextDecoder('utf-8');
@@ -220,11 +227,31 @@ class RendererHost {
     SetPointer(monitor, x, y) {
         if (!Number.isInteger(monitor) || monitor < 0)
             return;
-        const titled = this.windows.find(slot => slot.window.get_title() === `${WINDOW_TITLE_PREFIX}${monitor}`);
-        const slot = titled ?? this.windows[monitor];
+        const slot =
+            this.windows.find(item => item.metaMonitor === monitor) ??
+            this.windows.find(item => item.window.get_title() === `${WINDOW_TITLE_PREFIX}${monitor}`) ??
+            this.windows[monitor];
         if (!slot)
             return;
-        this._post(slot.view, {lively: 1, type: 'mouse', x, y});
+        const allocW = slot.view.get_width?.() || slot.window.get_width?.() || 0;
+        const allocH = slot.view.get_height?.() || slot.window.get_height?.() || 0;
+        const geo = slot.window.get_default_size
+            ? {width: slot.window.get_width() || allocW, height: slot.window.get_height() || allocH}
+            : {width: allocW, height: allocH};
+        const allocation = allocW > 0 && allocH > 0 ? {width: allocW, height: allocH} : undefined;
+        const box = {
+            x: 0,
+            y: 0,
+            width: geo.width || allocW,
+            height: geo.height || allocH,
+        };
+        const local =
+            box.width > 0 && box.height > 0
+                ? monitorLocalPointer(x, y, box, allocation)
+                : {x, y};
+        if (!local)
+            return;
+        this._post(slot.view, {lively: 1, type: 'mouse', x: local.x, y: local.y});
     }
 
     _apply(id, invocation) {
@@ -316,6 +343,7 @@ class RendererHost {
             const geo = monitors[i].get_geometry();
             this.windows[i].window.set_default_size(geo.width, geo.height);
             this.windows[i].window.set_title(`${WINDOW_TITLE_PREFIX}${i}`);
+            this.windows[i].metaMonitor = i;
         }
     }
 
@@ -352,11 +380,33 @@ class RendererHost {
                 this._onLoadFinished(view);
         });
         window.set_child(view);
+        try {
+            window.set_can_focus(false);
+            window.set_focusable(false);
+            window.set_can_target(false);
+            view.set_can_focus(false);
+            view.set_focusable(false);
+            view.set_can_target(false);
+        } catch {
+            // older GTK
+        }
+        const applyEmptyInput = () => {
+            try {
+                const surface = window.get_surface();
+                if (surface)
+                    surface.set_input_region(new cairo.Region());
+            } catch {
+                // keep default hit region
+            }
+        };
+        window.connect('realize', applyEmptyInput);
+        window.connect('map', applyEmptyInput);
         window.realize();
         window.set_visible(true);
+        applyEmptyInput();
         if (this.debugWindow)
             window.present();
-        return {window, view};
+        return {window, view, metaMonitor: index};
     }
 
     _configureWebView(view) {

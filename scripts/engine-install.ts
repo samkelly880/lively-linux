@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { EXTENSION_UUID } from '../src/enginePolicy.ts';
+import { EXTENSION_UUID, engineInstallLayout } from '../src/enginePolicy.ts';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const home = os.homedir();
@@ -28,8 +28,10 @@ function copyFile(src: string, dest: string): void {
 }
 
 function main(): void {
+  const layout = engineInstallLayout(engineData);
   mkdirSync(engineData, { recursive: true });
-  mkdirSync(path.join(engineData, 'lib'), { recursive: true });
+  mkdirSync(layout.libDir, { recursive: true });
+  mkdirSync(path.dirname(layout.rendererJs), { recursive: true });
   mkdirSync(extensionDest, { recursive: true });
   mkdirSync(schemaDest, { recursive: true });
   mkdirSync(path.dirname(binDest), { recursive: true });
@@ -44,11 +46,11 @@ function main(): void {
     path.join(extensionDest, 'extension.js'),
   );
 
-  copyFile(path.join(repoRoot, 'engine/renderer/renderer.js'), path.join(engineData, 'renderer.js'));
-  copyFile(path.join(repoRoot, 'engine/renderer/lively-linux'), path.join(engineData, 'lively-linux'));
-  chmodSync(path.join(engineData, 'lively-linux'), 0o755);
+  copyFile(path.join(repoRoot, 'engine/renderer/renderer.js'), layout.rendererJs);
+  copyFile(path.join(repoRoot, 'engine/renderer/lively-linux'), layout.cli);
+  chmodSync(layout.cli, 0o755);
   for (const name of ['constants.js', 'dbus.js', 'pack.js', 'policy.js', 'settings.js']) {
-    copyFile(path.join(repoRoot, 'engine/lib', name), path.join(engineData, 'lib', name));
+    copyFile(path.join(repoRoot, 'engine/lib', name), path.join(layout.libDir, name));
   }
 
   copyFile(
@@ -57,7 +59,7 @@ function main(): void {
   );
 
   const wrapper = `#!/bin/sh
-exec gjs -m "${engineData}/lively-linux" "$@"
+exec gjs -m "${layout.cli}" "$@"
 `;
   writeFileSync(binDest, wrapper, { mode: 0o755 });
   chmodSync(binDest, 0o755);
@@ -97,7 +99,7 @@ WantedBy=graphical-session.target
 
   console.log(`Installed Lively Linux engine files for this user.
   extension: ${extensionDest}
-  renderer:  ${path.join(engineData, 'renderer.js')}
+  renderer:  ${layout.rendererJs}
   CLI:       ${binDest}
 
 Enable the Shell extension, then log out of the Wayland session and back in:

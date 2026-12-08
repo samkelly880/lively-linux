@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import cairo from 'gi://cairo';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -18,6 +19,11 @@ const ENGINE_SCHEMA_ID = 'org.livelylinux.Engine';
 const SHELL_BUS_NAME = 'org.livelylinux.Shell';
 const SHELL_OBJECT_PATH = '/org/livelylinux/Shell';
 const WINDOW_TITLE_PREFIX = 'lively-linux-renderer:';
+const LOGIN_PING_RETRY_MS = 30000;
+const PROXY_FLAGS =
+    Gio.DBusProxyFlags.DO_NOT_AUTO_START |
+    Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES |
+    Gio.DBusProxyFlags.DO_NOT_CONNECT_SIGNALS;
 
 const SHELL_IFACE_XML = `
 <node>
@@ -39,14 +45,45 @@ function dataDir() {
 }
 
 function rendererPath() {
-    return GLib.build_filenamev([dataDir(), 'renderer.js']);
+    return GLib.build_filenamev([dataDir(), 'renderer', 'renderer.js']);
+}
+
+function emptyCairoRegion() {
+    return new cairo.Region();
+}
+
+function monitorLocalPointer(stageX, stageY, monitor, allocation) {
+    const localX = stageX - monitor.x;
+    const localY = stageY - monitor.y;
+    if (localX < 0 || localY < 0 || localX > monitor.width || localY > monitor.height)
+        return null;
+    if (
+        allocation &&
+        allocation.width > 0 &&
+        allocation.height > 0 &&
+        (allocation.width !== monitor.width || allocation.height !== monitor.height)
+    ) {
+        return {
+            x: localX * (allocation.width / monitor.width),
+            y: localY * (allocation.height / monitor.height),
+        };
+    }
+    return {x: localX, y: localY};
+}
+
+function titleSlotIndex(window) {
+    const title = window.get_title?.() || '';
+    if (!title.startsWith(WINDOW_TITLE_PREFIX))
+        return null;
+    const n = Number.parseInt(title.slice(WINDOW_TITLE_PREFIX.length), 10);
+    return Number.isInteger(n) && n >= 0 ? n : null;
 }
 
 function nameHasOwner(name) {
     try {
         const dbus = Gio.DBusProxy.new_sync(
             Gio.DBus.session,
-            Gio.DBusProxyFlags.DO_NOT_AUTO_START,
+            PROXY_FLAGS,
             null,
             'org.freedesktop.DBus',
             '/org/freedesktop/DBus',
@@ -70,14 +107,19 @@ export default class LivelyLinuxExtension extends Extension {
     enable() {
         this._sourceActors = new Map();
         this._clones = new Map();
+        this._lowerSignals = new Map();
         this._generation = 0;
         this._waylandClient = null;
         this._subprocess = null;
         this._exported = null;
         this._ownerId = 0;
+        this._engineWatchId = 0;
+        this._cachedEngineProxy = null;
+        this._pointerInFlight = false;
         this._applyStartedSub = 0;
         this._laterId = 0;
-        this._pointerDirty = true;
+        this._loginApplyId = 0;
+        this._loginApplyPending = false;
         this._restoreGetWindows = null;
         this._injectionManager = new InjectionManager();
 
@@ -85,6 +127,7 @@ export default class LivelyLinuxExtension extends Extension {
         this._installOverviewFilters();
         this._exportShell();
         this._subscribeApplyStarted();
+        this._watchEngineName();
 
         this._windowCreatedId = global.display.connect(
             'window-created',
@@ -105,7 +148,9 @@ export default class LivelyLinuxExtension extends Extension {
     }
 
     disable() {
+        this._cancelLoginApply();
         this._stopPointerPump();
+        this._unwatchEngineName();
         if (this._windowCreatedId) {
             global.display.disconnect(this._windowCreatedId);
             this._windowCreatedId = 0;
@@ -132,6 +177,7 @@ export default class LivelyLinuxExtension extends Extension {
             // Shell version without this helper
         }
         this._sourceActors.clear();
+        this._lowerSignals.clear();
     }
 
     Ping() {
@@ -170,6 +216,44 @@ export default class LivelyLinuxExtension extends Extension {
         }
     }
 
+    _watchEngineName() {
+        this._engineWatchId = Gio.bus_watch_name(
+            Gio.BusType.SESSION,
+            ENGINE_BUS_NAME,
+            Gio.BusNameWatcherFlags.NONE,
+            () => this._onEngineAppeared(),
+            () => {
+                this._cachedEngineProxy = null;
+                this._pointerInFlight = false;
+            }
+        );
+    }
+
+    _unwatchEngineName() {
+        if (this._engineWatchId) {
+            Gio.bus_unwatch_name(this._engineWatchId);
+            this._engineWatchId = 0;
+        }
+        this._cachedEngineProxy = null;
+        this._pointerInFlight = false;
+    }
+
+    _onEngineAppeared() {
+        try {
+            this._cachedEngineProxy = Gio.DBusProxy.new_sync(
+                Gio.DBus.session,
+                PROXY_FLAGS,
+                null,
+                ENGINE_BUS_NAME,
+                ENGINE_OBJECT_PATH,
+                ENGINE_BUS_NAME,
+                null
+            );
+        } catch {
+            this._cachedEngineProxy = null;
+        }
+    }
+
     _subscribeApplyStarted() {
         this._applyStartedSub = Gio.DBus.session.signal_subscribe(
             ENGINE_BUS_NAME,
@@ -188,9 +272,25 @@ export default class LivelyLinuxExtension extends Extension {
         );
     }
 
+    _hasLiveChild() {
+        if (!this._waylandClient)
+            return false;
+        if (!this._subprocess)
+            return true;
+        try {
+            if (typeof this._subprocess.get_if_exited === 'function')
+                return !this._subprocess.get_if_exited();
+        } catch {
+            return true;
+        }
+        return true;
+    }
+
     _spawnRenderer() {
-        if (nameHasOwner(ENGINE_BUS_NAME))
+        if (this._hasLiveChild())
             return;
+        if (nameHasOwner(ENGINE_BUS_NAME))
+            this._terminateRenderer();
         const path = rendererPath();
         if (!Gio.File.new_for_path(path).query_exists(null)) {
             log(`lively-linux: renderer missing at ${path}`);
@@ -209,35 +309,76 @@ export default class LivelyLinuxExtension extends Extension {
         try {
             if (typeof Meta.WaylandClient.new_subprocess === 'function') {
                 this._waylandClient = Meta.WaylandClient.new_subprocess(global.context, launcher, argv);
+                this._subprocess = this._waylandClient.get_subprocess();
             } else {
                 try {
                     this._waylandClient = Meta.WaylandClient.new(launcher);
                 } catch {
                     this._waylandClient = Meta.WaylandClient.new(global.context);
                 }
-                if (this._waylandClient?.spawnv) {
-                    try {
-                        this._waylandClient.spawnv(global.display, argv);
-                    } catch {
-                        this._waylandClient.spawnv(global.context, argv);
-                    }
-                } else {
-                    this._subprocess = launcher.spawnv(argv);
+                try {
+                    this._subprocess = this._waylandClient.spawnv(global.display, argv);
+                } catch {
+                    this._subprocess = this._waylandClient.spawnv(global.context, argv);
                 }
             }
         } catch (error) {
             logError(error, 'lively-linux: WaylandClient spawn failed');
-            try {
-                this._subprocess = Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE);
-            } catch (spawnError) {
-                logError(spawnError, 'lively-linux: renderer spawn failed');
-            }
+            this._waylandClient = null;
+            this._subprocess = null;
         }
+    }
+
+    _pidOfBusName(name) {
+        try {
+            const dbus = Gio.DBusProxy.new_sync(
+                Gio.DBus.session,
+                PROXY_FLAGS,
+                null,
+                'org.freedesktop.DBus',
+                '/org/freedesktop/DBus',
+                'org.freedesktop.DBus',
+                null
+            );
+            const reply = dbus.call_sync(
+                'GetConnectionUnixProcessID',
+                new GLib.Variant('(s)', [name]),
+                Gio.DBusCallFlags.NONE,
+                1000,
+                null
+            );
+            return reply.deep_unpack()[0];
+        } catch {
+            return 0;
+        }
+    }
+
+    _killPid(pid, sig) {
+        if (!pid)
+            return;
+        try {
+            Gio.Subprocess.new(
+                ['kill', `-${sig}`, String(pid)],
+                Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE
+            ).wait(null);
+        } catch {
+            // process already gone
+        }
+    }
+
+    _waitNameGone(timeoutMs) {
+        const deadline = GLib.get_monotonic_time() + timeoutMs * 1000;
+        const ctx = GLib.MainContext.default();
+        while (nameHasOwner(ENGINE_BUS_NAME) && GLib.get_monotonic_time() < deadline) {
+            ctx.iteration(false);
+            GLib.usleep(20 * 1000);
+        }
+        return !nameHasOwner(ENGINE_BUS_NAME);
     }
 
     _terminateRenderer() {
         try {
-            const engine = this._engineProxy();
+            const engine = this._cachedEngineProxy || this._engineProxy();
             engine?.call_sync('Stop', null, Gio.DBusCallFlags.NO_AUTO_START, 1500, null);
         } catch {
             // engine already gone
@@ -247,13 +388,19 @@ export default class LivelyLinuxExtension extends Extension {
         } catch {
             // ignore
         }
+        const pid = this._pidOfBusName(ENGINE_BUS_NAME);
+        this._killPid(pid, 15);
+        this._waitNameGone(400);
         try {
             this._subprocess?.force_exit();
         } catch {
             // ignore
         }
+        this._killPid(this._pidOfBusName(ENGINE_BUS_NAME), 9);
+        this._waitNameGone(800);
         this._subprocess = null;
         this._waylandClient = null;
+        this._cachedEngineProxy = null;
         this._sourceActors.clear();
     }
 
@@ -261,7 +408,7 @@ export default class LivelyLinuxExtension extends Extension {
         try {
             return Gio.DBusProxy.new_sync(
                 Gio.DBus.session,
-                Gio.DBusProxyFlags.DO_NOT_AUTO_START,
+                PROXY_FLAGS,
                 null,
                 ENGINE_BUS_NAME,
                 ENGINE_OBJECT_PATH,
@@ -293,6 +440,46 @@ export default class LivelyLinuxExtension extends Extension {
         });
     }
 
+    _clearWindowInputRegion(window) {
+        try {
+            if (typeof window.set_input_region === 'function')
+                window.set_input_region(emptyCairoRegion());
+        } catch {
+            try {
+                window.set_input_region([]);
+            } catch {
+                // compositor has no setter; Gdk empty region is set by the renderer
+            }
+        }
+    }
+
+    _lowerAndHollow(window) {
+        try {
+            window.lower();
+        } catch {
+            // keep stack position
+        }
+        this._clearWindowInputRegion(window);
+        if (this._lowerSignals.has(window))
+            return;
+        const ids = [];
+        for (const sig of ['raised', 'shown']) {
+            try {
+                ids.push(window.connect(sig, () => {
+                    try {
+                        window.lower();
+                    } catch {
+                        // ignore
+                    }
+                    this._clearWindowInputRegion(window);
+                }));
+            } catch {
+                // signal missing on this mutter
+            }
+        }
+        this._lowerSignals.set(window, ids);
+    }
+
     _maybeTrackWindow(window) {
         if (!this._isLivelyWindow(window))
             return;
@@ -301,12 +488,24 @@ export default class LivelyLinuxExtension extends Extension {
         } catch {
             // X11 or older mutter
         }
+        this._lowerAndHollow(window);
         const actor = window.get_compositor_private();
         if (!actor)
             return;
         actor.reactive = false;
         this._sourceActors.set(window, actor);
         window.connect('unmanaged', () => {
+            const ids = this._lowerSignals.get(window);
+            if (ids) {
+                for (const id of ids) {
+                    try {
+                        window.disconnect(id);
+                    } catch {
+                        // already gone
+                    }
+                }
+                this._lowerSignals.delete(window);
+            }
             this._sourceActors.delete(window);
             this._syncClones();
         });
@@ -338,6 +537,7 @@ export default class LivelyLinuxExtension extends Extension {
             } catch {
                 // keep current
             }
+            this._lowerAndHollow(window);
         }
     }
 
@@ -395,7 +595,7 @@ export default class LivelyLinuxExtension extends Extension {
         return managers.filter(manager => {
             if (!group)
                 return true;
-            return manager.container === group;
+            return manager._container === group;
         });
     }
 
@@ -411,13 +611,25 @@ export default class LivelyLinuxExtension extends Extension {
         return null;
     }
 
+    _windowForMonitor(monitorIndex) {
+        for (const window of this._sourceActors.keys()) {
+            try {
+                if (window.get_monitor() === monitorIndex)
+                    return window;
+            } catch {
+                // ignore
+            }
+        }
+        return null;
+    }
+
     _attachClone(manager) {
         const group = Main.layoutManager._backgroundGroup;
-        if (group && manager.container && manager.container !== group)
+        if (group && manager._container && manager._container !== group)
             return;
         this._clearManagerClone(manager);
-        const source = this._actorForMonitor(manager.monitorIndex);
-        const parent = manager._backgroundActor;
+        const source = this._actorForMonitor(manager._monitorIndex);
+        const parent = manager.backgroundActor;
         if (!source || !parent)
             return;
         const clone = new Clutter.Clone({
@@ -537,7 +749,9 @@ export default class LivelyLinuxExtension extends Extension {
             return;
         if (Main.sessionMode?.isLocked)
             return;
-        const engine = this._engineProxy();
+        if (this._pointerInFlight)
+            return;
+        const engine = this._cachedEngineProxy;
         if (!engine)
             return;
         let x, y;
@@ -547,23 +761,38 @@ export default class LivelyLinuxExtension extends Extension {
             return;
         }
         for (const monitor of Main.layoutManager.monitors) {
-            const localX = x - monitor.x;
-            const localY = y - monitor.y;
-            if (localX < 0 || localY < 0 || localX > monitor.width || localY > monitor.height)
+            const local = monitorLocalPointer(x, y, monitor);
+            if (!local)
                 continue;
+            const window = this._windowForMonitor(monitor.index);
+            const slot = window ? titleSlotIndex(window) : monitor.index;
+            if (slot === null)
+                continue;
+            this._pointerInFlight = true;
             try {
                 engine.call(
                     'SetPointer',
-                    new GLib.Variant('(idd)', [monitor.index, localX, localY]),
+                    new GLib.Variant('(idd)', [slot, local.x, local.y]),
                     Gio.DBusCallFlags.NO_AUTO_START,
                     200,
                     null,
-                    null
+                    () => {
+                        this._pointerInFlight = false;
+                    }
                 );
             } catch {
-                // engine not ready
+                this._pointerInFlight = false;
             }
+            return;
         }
+    }
+
+    _cancelLoginApply() {
+        if (this._loginApplyId) {
+            GLib.source_remove(this._loginApplyId);
+            this._loginApplyId = 0;
+        }
+        this._loginApplyPending = false;
     }
 
     _restoreLastPack() {
@@ -576,22 +805,49 @@ export default class LivelyLinuxExtension extends Extension {
         }
         if (!last)
             return;
+        if (this._loginApplyId || this._loginApplyPending)
+            return;
         this._spawnRenderer();
-        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 600, () => {
+        const deadline = GLib.get_monotonic_time() + LOGIN_PING_RETRY_MS * 1000;
+        this._loginApplyId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
+            if (GLib.get_monotonic_time() > deadline) {
+                this._loginApplyId = 0;
+                this._loginApplyPending = false;
+                log('lively-linux: login Apply gave up waiting for org.livelylinux.Engine');
+                return GLib.SOURCE_REMOVE;
+            }
+            if (this._loginApplyPending)
+                return GLib.SOURCE_CONTINUE;
+            if (!nameHasOwner(ENGINE_BUS_NAME)) {
+                this._spawnRenderer();
+                return GLib.SOURCE_CONTINUE;
+            }
+            const engine = this._cachedEngineProxy;
+            if (!engine)
+                return GLib.SOURCE_CONTINUE;
+            this._loginApplyPending = true;
             try {
-                const engine = this._engineProxy();
-                engine?.call(
+                engine.call(
                     'Apply',
                     new GLib.Variant('(s)', [last]),
                     Gio.DBusCallFlags.NO_AUTO_START,
                     15000,
                     null,
-                    null
+                    (proxy, result) => {
+                        this._loginApplyPending = false;
+                        try {
+                            proxy.call_finish(result);
+                            this._cancelLoginApply();
+                        } catch (error) {
+                            logError(error, 'lively-linux: login Apply retry');
+                        }
+                    }
                 );
             } catch (error) {
+                this._loginApplyPending = false;
                 logError(error, 'lively-linux: login Apply failed');
             }
-            return GLib.SOURCE_REMOVE;
+            return GLib.SOURCE_CONTINUE;
         });
     }
 }

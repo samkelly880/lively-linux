@@ -3,7 +3,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { EXTENSION_UUID, GNOME_SNAPSHOT_KEYS } from './enginePolicy';
+import {
+  EXTENSION_UUID,
+  GNOME_SNAPSHOT_KEYS,
+  LOGIN_PING_RETRY_MS,
+  engineInstallLayout,
+  resolveEntrypointLibConstants,
+  wallpaperSearchRoots,
+} from './enginePolicy';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -99,6 +106,95 @@ describe('GNOME engine files', () => {
     expect(installer).toContain('lively-runtime.js');
     expect(installer).toContain('gnome-extensions enable ${EXTENSION_UUID}');
     expect(installer).not.toMatch(/spawnSync\(\s*'gnome-extensions'/);
+  });
+
+  it('resolves installed ../lib imports onto engineData/lib', () => {
+    const engineData = '/xdg/share/lively-linux';
+    const layout = engineInstallLayout(engineData);
+    expect(resolveEntrypointLibConstants(layout.rendererJs)).toBe(layout.libConstants);
+    expect(resolveEntrypointLibConstants(layout.cli)).toBe(layout.libConstants);
+    expect(existsSync(path.join(repoRoot, 'engine/lib/constants.js'))).toBe(true);
+
+    const installer = read('scripts/engine-install.ts');
+    expect(installer).toContain('engineInstallLayout');
+    expect(installer).toContain('layout.rendererJs');
+    expect(installer).toContain('layout.cli');
+    expect(installer).toContain('layout.libDir');
+    expect(installer).toContain('${layout.cli}');
+
+    const extension = read('engine/extension/extension.js');
+    expect(extension).toMatch(/dataDir\(\),\s*'renderer',\s*'renderer\.js'/);
+  });
+
+  it('attaches clones using Shell 46–49 BackgroundManager fields', () => {
+    const extension = read('engine/extension/extension.js');
+    expect(extension).toContain('manager._container');
+    expect(extension).toContain('manager._monitorIndex');
+    expect(extension).toContain('manager.backgroundActor');
+    expect(extension).not.toMatch(/manager\.container ===/);
+    expect(extension).not.toMatch(/manager\.monitorIndex/);
+    expect(extension).not.toContain('manager._backgroundActor');
+  });
+
+  it('keeps GJS wallpaper search roots aligned with enginePolicy', () => {
+    const gjs = read('engine/lib/pack.js');
+    expect(gjs).toContain("joinPath(livelyRoot, 'public', 'wallpapers')");
+    expect(gjs).not.toMatch(/joinPath\(livelyRoot,\s*'wallpapers'\)/);
+    expect(
+      wallpaperSearchRoots(
+        { HOME: '/home/sam', LIVELY_LINUX_ROOT: '/src/lively' },
+      ),
+    ).toEqual([
+      '/home/sam/.local/share/lively-linux/wallpapers',
+      '/usr/share/lively-linux/wallpapers',
+      '/src/lively/public/wallpapers',
+    ]);
+  });
+
+  it('reuses one property-less Engine proxy and skips overlapping SetPointer calls', () => {
+    const extension = read('engine/extension/extension.js');
+    expect(extension).toContain('DO_NOT_LOAD_PROPERTIES');
+    expect(extension).toContain('DO_NOT_CONNECT_SIGNALS');
+    expect(extension).toContain('bus_watch_name');
+    expect(extension).toContain('_pointerInFlight');
+    const pump = extension.slice(extension.indexOf('_pumpPointer()'));
+    expect(pump).not.toContain('_engineProxy()');
+    expect(pump).not.toContain('DBusProxy.new_sync');
+  });
+
+  it('keeps the WaylandClient subprocess and kills it on disable', () => {
+    const extension = read('engine/extension/extension.js');
+    expect(extension).toContain('get_subprocess');
+    expect(extension).toMatch(/this\._subprocess\s*=\s*this\._waylandClient\.spawnv/);
+    expect(extension).toContain('_waitNameGone');
+    expect(extension).toContain('GetConnectionUnixProcessID');
+    expect(extension).not.toMatch(/Gio\.Subprocess\.new\(argv/);
+  });
+
+  it('lowers owned windows and clears their input region', () => {
+    const extension = read('engine/extension/extension.js');
+    expect(extension).toMatch(/window\.lower\(/);
+    expect(extension).toContain('set_input_region');
+    expect(extension).toContain("'raised'");
+    const renderer = read('engine/renderer/renderer.js');
+    expect(renderer).toContain('set_input_region');
+    expect(renderer).toContain('set_can_target(false)');
+  });
+
+  it('retries login Apply until the engine accepts it or LOGIN_PING_RETRY_MS elapses', () => {
+    const extension = read('engine/extension/extension.js');
+    expect(extension).toContain(String(LOGIN_PING_RETRY_MS));
+    expect(extension).toContain('_loginApplyId');
+    expect(extension).toContain('_loginApplyPending');
+  });
+
+  it('joins SetPointer to the Meta monitor of the placed window', () => {
+    const extension = read('engine/extension/extension.js');
+    expect(extension).toContain('get_monitor()');
+    expect(extension).toContain('monitorLocalPointer');
+    const renderer = read('engine/renderer/renderer.js');
+    expect(renderer).toContain('monitorLocalPointer');
+    expect(renderer).toContain('metaMonitor');
   });
 });
 

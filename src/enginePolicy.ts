@@ -162,6 +162,26 @@ export function wallpaperSearchRoots(
   return roots;
 }
 
+/** Layout under `$XDG_DATA_HOME/lively-linux` after `engine:install`. */
+export function engineInstallLayout(engineData: string): {
+  rendererJs: string;
+  cli: string;
+  libDir: string;
+  libConstants: string;
+} {
+  return {
+    rendererJs: path.join(engineData, 'renderer', 'renderer.js'),
+    cli: path.join(engineData, 'renderer', 'lively-linux'),
+    libDir: path.join(engineData, 'lib'),
+    libConstants: path.join(engineData, 'lib', 'constants.js'),
+  };
+}
+
+/** GJS `../lib/constants.js` from an ESM entrypoint URL. */
+export function resolveEntrypointLibConstants(entrypointPath: string): string {
+  return path.resolve(path.dirname(entrypointPath), '../lib/constants.js');
+}
+
 export function mimeForFileName(fileName: string): string {
   const ext = path.extname(fileName).toLowerCase();
   return MIME_BY_EXT[ext] ?? 'application/octet-stream';

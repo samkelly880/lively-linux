@@ -30,6 +30,8 @@ import {
   serializeEngineCatalogJson,
   shouldTakeSnapshot,
   wallpaperSearchRoots,
+  engineInstallLayout,
+  resolveEntrypointLibConstants,
 } from './enginePolicy';
 
 const fixtures: string[] = [];
@@ -148,6 +150,14 @@ describe('wallpaperSearchRoots', () => {
       '/usr/share/lively-linux/wallpapers',
       '/checkout/public/wallpapers',
     ]);
+  });
+});
+
+describe('engineInstallLayout', () => {
+  it('places entrypoints so GJS ../lib resolves into engineData/lib', () => {
+    const layout = engineInstallLayout('/xdg/lively-linux');
+    expect(resolveEntrypointLibConstants(layout.rendererJs)).toBe(layout.libConstants);
+    expect(resolveEntrypointLibConstants(layout.cli)).toBe(layout.libConstants);
   });
 });
 
