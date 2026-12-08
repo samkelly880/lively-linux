@@ -12,17 +12,23 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 import { badgeFromInfo, entryUrl, parseAudioEnabled, thumbnailUrl } from './catalog.ts';
+import {
+  serializeEngineCatalogJson,
+  type EngineCatalogPack,
+} from './enginePolicy.ts';
 import type { LivelyInfo, LivelyPropertiesSchema, WallpaperPack } from './types.ts';
 
 export interface GenerateCatalogOptions {
   wallpapersDir?: string;
   outputFile?: string;
+  jsonOutputFile?: string;
 }
 
 export interface GenerateCatalogResult {
   packs: WallpaperPack[];
   infoFiles: string[];
   propertiesFiles: string[];
+  jsonOutputFile: string;
 }
 
 function isDirectory(filePath: string): boolean {
@@ -177,13 +183,29 @@ function serializeCatalog(packs: WallpaperPack[]): string {
   return `import type { WallpaperPack } from './types.ts';\n\nexport const generatedCatalog: WallpaperPack[] = ${JSON.stringify(packs, null, 2)};\n`;
 }
 
+function writeIfChanged(filePath: string, next: string): void {
+  mkdirSync(path.dirname(filePath), { recursive: true });
+  let previous = '';
+  try {
+    previous = readFileSync(filePath, 'utf8');
+  } catch {
+    previous = '';
+  }
+  if (previous !== next) {
+    writeFileSync(filePath, next, 'utf8');
+  }
+}
+
 export function generateCatalog(
   rootDir: string,
   options: GenerateCatalogOptions = {},
 ): GenerateCatalogResult {
   const wallpapersDir = options.wallpapersDir ?? path.join(rootDir, 'public', 'wallpapers');
   const outputFile = options.outputFile ?? path.join(rootDir, 'src', 'catalog.generated.ts');
+  const jsonOutputFile =
+    options.jsonOutputFile ?? path.join(rootDir, 'src', 'catalog.generated.json');
   const packs: WallpaperPack[] = [];
+  const enginePacks: EngineCatalogPack[] = [];
   const infoFiles: string[] = [];
   const propertiesFiles: string[] = [];
 
@@ -231,31 +253,32 @@ export function generateCatalog(
           thumbUrl = thumbnailUrl(id, thumb.urlPath);
         }
       }
+      const badge = badgeFromInfo(info);
+      const audioEnabled = parseAudioEnabled(info);
       packs.push({
         id,
         title,
-        badge: badgeFromInfo(info),
+        badge,
         entryUrl: entryUrl(id, entry.urlPath),
         thumbnailUrl: thumbUrl,
         properties,
-        audioEnabled: parseAudioEnabled(info),
+        audioEnabled,
+      });
+      enginePacks.push({
+        id,
+        title,
+        fileName: entry.urlPath,
+        badge,
+        audioEnabled,
+        properties,
       });
     }
   }
 
-  const next = serializeCatalog(packs);
-  mkdirSync(path.dirname(outputFile), { recursive: true });
-  let previous = '';
-  try {
-    previous = readFileSync(outputFile, 'utf8');
-  } catch {
-    previous = '';
-  }
-  if (previous !== next) {
-    writeFileSync(outputFile, next, 'utf8');
-  }
+  writeIfChanged(outputFile, serializeCatalog(packs));
+  writeIfChanged(jsonOutputFile, serializeEngineCatalogJson(enginePacks));
 
-  return { packs, infoFiles, propertiesFiles };
+  return { packs, infoFiles, propertiesFiles, jsonOutputFile };
 }
 
 export function wallpaperCatalogPlugin(rootDir = process.cwd()): Plugin {

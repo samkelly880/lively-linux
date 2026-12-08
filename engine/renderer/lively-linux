@@ -1,0 +1,292 @@
+#!/usr/bin/env -S gjs -m
+// SPDX-License-Identifier: MIT
+
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import {exit as systemExit, programArgs} from 'system';
+import {
+    ENGINE_BUS_NAME,
+    ENGINE_NAME_WAIT_MS,
+    ENGINE_OBJECT_PATH,
+    GTK_APPLICATION_ID,
+    LOGIN_PING_RETRY_MS,
+    SHELL_BUS_NAME,
+    SHELL_OBJECT_PATH,
+} from '../lib/constants.js';
+import {detectCheckoutRoot, resolveHtmlPackFromDisk, wallpaperSearchRoots} from '../lib/pack.js';
+import {applyFailClosedMessage} from '../lib/policy.js';
+import {
+    clearLastPack,
+    loadEngineSettings,
+    persistLastPack,
+    restoreBackgroundSnapshot,
+    snapshotBackgroundIfNeeded,
+} from '../lib/settings.js';
+
+function moduleDir() {
+    return GLib.path_get_dirname(Gio.File.new_for_uri(import.meta.url).get_path());
+}
+
+function dataRoot() {
+    const envRoot = GLib.getenv('LIVELY_LINUX_ROOT');
+    if (envRoot)
+        return envRoot;
+    const checkout = detectCheckoutRoot(moduleDir());
+    if (checkout)
+        return checkout;
+    return GLib.build_filenamev([GLib.get_user_data_dir(), 'lively-linux']);
+}
+
+function usage() {
+    printerr('Usage: lively-linux apply <pack-id> [--debug-window]');
+    printerr('       lively-linux apply --last [--debug-window]');
+    printerr('       lively-linux stop');
+    printerr('       lively-linux status');
+}
+
+function nameHasOwner(name) {
+    try {
+        const dbus = Gio.DBusProxy.new_sync(
+            Gio.DBus.session,
+            Gio.DBusProxyFlags.DO_NOT_AUTO_START,
+            null,
+            'org.freedesktop.DBus',
+            '/org/freedesktop/DBus',
+            'org.freedesktop.DBus',
+            null
+        );
+        const reply = dbus.call_sync(
+            'NameHasOwner',
+            new GLib.Variant('(s)', [name]),
+            Gio.DBusCallFlags.NONE,
+            1000,
+            null
+        );
+        return Boolean(reply.deep_unpack()[0]);
+    } catch {
+        return false;
+    }
+}
+
+function proxy(name, path, iface) {
+    return Gio.DBusProxy.new_sync(
+        Gio.DBus.session,
+        Gio.DBusProxyFlags.DO_NOT_AUTO_START,
+        null,
+        name,
+        path,
+        iface,
+        null
+    );
+}
+
+function userExtensionsDisabled() {
+    try {
+        const settings = new Gio.Settings({schema_id: 'org.gnome.shell'});
+        return settings.get_boolean('disable-user-extensions');
+    } catch {
+        return false;
+    }
+}
+
+function pingShell(timeoutMs) {
+    const deadline = GLib.get_monotonic_time() + timeoutMs * 1000;
+    let lastError = null;
+    while (GLib.get_monotonic_time() < deadline) {
+        try {
+            const shell = proxy(SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_BUS_NAME);
+            const reply = shell.call_sync('Ping', null, Gio.DBusCallFlags.NONE, 2000, null);
+            return reply.deep_unpack()[0];
+        } catch (error) {
+            lastError = error;
+            GLib.usleep(200 * 1000);
+        }
+    }
+    throw lastError ?? new Error('Ping timed out');
+}
+
+function waitForEngine(timeoutMs) {
+    const deadline = GLib.get_monotonic_time() + timeoutMs * 1000;
+    while (GLib.get_monotonic_time() < deadline) {
+        if (nameHasOwner(ENGINE_BUS_NAME))
+            return true;
+        GLib.usleep(100 * 1000);
+    }
+    return false;
+}
+
+function spawnDebugRenderer() {
+    const renderer = GLib.build_filenamev([moduleDir(), 'renderer.js']);
+    const gjs = GLib.find_program_in_path('gjs') || 'gjs';
+    const launcher = new Gio.SubprocessLauncher({
+        flags: Gio.SubprocessFlags.NONE,
+    });
+    launcher.setenv('LIVELY_LINUX_ROOT', dataRoot(), true);
+    return launcher.spawnv([gjs, '-m', renderer, '--debug-window']);
+}
+
+function systemctlUser(args) {
+    try {
+        const ctl = GLib.find_program_in_path('systemctl');
+        if (!ctl)
+            return;
+        Gio.Subprocess.new([ctl, '--user', ...args], Gio.SubprocessFlags.NONE).wait(null);
+    } catch {
+        // optional oneshot
+    }
+}
+
+function failClosed(reason) {
+    printerr(applyFailClosedMessage(reason));
+    return 1;
+}
+
+function applyPack(packId, options) {
+    const roots = wallpaperSearchRoots(undefined, dataRoot());
+    const resolved = resolveHtmlPackFromDisk(packId, roots);
+    if (!resolved.ok) {
+        printerr(`lively-linux: ${resolved.error}`);
+        return 1;
+    }
+
+    if (options.debugWindow) {
+        if (!nameHasOwner(ENGINE_BUS_NAME) && !nameHasOwner(GTK_APPLICATION_ID))
+            spawnDebugRenderer();
+        if (!waitForEngine(ENGINE_NAME_WAIT_MS)) {
+            printerr('lively-linux: debug renderer did not own org.livelylinux.Engine');
+            return 1;
+        }
+        const engine = proxy(ENGINE_BUS_NAME, ENGINE_OBJECT_PATH, ENGINE_BUS_NAME);
+        engine.call_sync('Apply', new GLib.Variant('(s)', [packId]), Gio.DBusCallFlags.NONE, 15000, null);
+        const settings = loadEngineSettings();
+        snapshotBackgroundIfNeeded(settings);
+        persistLastPack(settings, packId);
+        print(`lively-linux: applied ${packId} (--debug-window)`);
+        return 0;
+    }
+
+    if (userExtensionsDisabled())
+        return failClosed('user extensions are disabled');
+
+    const pingWait = options.retryPing ? LOGIN_PING_RETRY_MS : 2500;
+    try {
+        pingShell(pingWait);
+    } catch {
+        return failClosed('the GNOME Shell extension is not loaded');
+    }
+
+    try {
+        const shell = proxy(SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_BUS_NAME);
+        shell.call_sync('EnsureRenderer', null, Gio.DBusCallFlags.NONE, 8000, null);
+    } catch (error) {
+        return failClosed(`EnsureRenderer failed: ${error.message ?? error}`);
+    }
+
+    if (!waitForEngine(ENGINE_NAME_WAIT_MS))
+        return failClosed('the renderer did not appear on the session bus');
+
+    try {
+        const engine = proxy(ENGINE_BUS_NAME, ENGINE_OBJECT_PATH, ENGINE_BUS_NAME);
+        engine.call_sync('Apply', new GLib.Variant('(s)', [packId]), Gio.DBusCallFlags.NONE, 15000, null);
+    } catch (error) {
+        printerr(`lively-linux: Apply failed: ${error.message ?? error}`);
+        return 1;
+    }
+
+    const settings = loadEngineSettings();
+    snapshotBackgroundIfNeeded(settings);
+    persistLastPack(settings, packId);
+    systemctlUser(['enable', 'lively-linux-engine.service']);
+    print(`lively-linux: applied ${packId}`);
+    return 0;
+}
+
+function stopWallpaper() {
+    try {
+        if (nameHasOwner(ENGINE_BUS_NAME)) {
+            const engine = proxy(ENGINE_BUS_NAME, ENGINE_OBJECT_PATH, ENGINE_BUS_NAME);
+            engine.call_sync('Stop', null, Gio.DBusCallFlags.NONE, 5000, null);
+        }
+    } catch (error) {
+        printerr(`lively-linux: Engine.Stop: ${error.message ?? error}`);
+    }
+    const settings = loadEngineSettings();
+    restoreBackgroundSnapshot(settings);
+    clearLastPack(settings);
+    systemctlUser(['disable', 'lively-linux-engine.service']);
+    print('lively-linux: stopped');
+    return 0;
+}
+
+function statusWallpaper() {
+    const pingOk = (() => {
+        try {
+            pingShell(800);
+            return true;
+        } catch {
+            return false;
+        }
+    })();
+    let engineJson = {
+        packId: null,
+        snapshotPresent: false,
+        pingOk,
+        cloneCount: 0,
+        monitorCount: 0,
+    };
+    try {
+        const settings = loadEngineSettings();
+        engineJson.snapshotPresent = Boolean(settings?.get_boolean('snapshot-present'));
+        if (!engineJson.packId)
+            engineJson.packId = settings?.get_string('last-pack-id') || null;
+    } catch {
+        // schema not compiled
+    }
+    if (nameHasOwner(ENGINE_BUS_NAME)) {
+        try {
+            const engine = proxy(ENGINE_BUS_NAME, ENGINE_OBJECT_PATH, ENGINE_BUS_NAME);
+            const reply = engine.call_sync('Status', null, Gio.DBusCallFlags.NONE, 3000, null);
+            const parsed = JSON.parse(reply.deep_unpack()[0]);
+            engineJson = {...engineJson, ...parsed, pingOk};
+        } catch {
+            // keep local view
+        }
+    }
+    print(JSON.stringify(engineJson, null, 2));
+    return 0;
+}
+
+function main(argv) {
+    if (argv.length === 0) {
+        usage();
+        return 1;
+    }
+    const debugWindow = argv.includes('--debug-window');
+    const args = argv.filter(arg => arg !== '--debug-window');
+    const command = args[0];
+    if (command === 'apply') {
+        if (args.includes('--last')) {
+            const settings = loadEngineSettings();
+            const last = settings?.get_string('last-pack-id') ?? '';
+            if (!last) {
+                print('lively-linux: no last pack');
+                return 0;
+            }
+            return applyPack(last, {debugWindow, retryPing: true});
+        }
+        const packId = args[1];
+        if (!packId) {
+            usage();
+            return 1;
+        }
+        return applyPack(packId, {debugWindow, retryPing: false});
+    }
+    if (command === 'stop')
+        return stopWallpaper();
+    if (command === 'status')
+        return statusWallpaper();
+    usage();
+    return 1;
+}
+
+systemExit(main(programArgs));

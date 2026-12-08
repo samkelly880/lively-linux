@@ -1,0 +1,8 @@
+{
+  "uuid": "lively-linux@lively-linux",
+  "name": "Lively Linux",
+  "description": "Clones Lively Linux renderer windows onto the GNOME desktop background.",
+  "shell-version": ["46", "47", "48", "49"],
+  "session-modes": ["user"],
+  "url": "https://github.com/samkelly880/lively-linux"
+}

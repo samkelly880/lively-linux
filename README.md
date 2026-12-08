@@ -24,6 +24,43 @@ npm test
 
 After a machine reboot, start the bound site with `local-site start lively`.
 
+The hawk-dev preview cannot paint a GNOME desktop wallpaper. Use the native engine below on a GNOME 46–49 session.
+
+## GNOME engine
+
+A GNOME Shell extension clones mapped GTK4 + WebKitGTK renderer windows onto the desktop background. The engine is Wayland-only on Shell 46–49. An X11 session fails closed at `EnsureRenderer` because spawn uses `Meta.WaylandClient`. This is not gtk-layer-shell.
+
+Packages:
+
+- Debian/Ubuntu: `gjs`, `gir1.2-gtk-4.0`, `gir1.2-webkit-6.0`, `gir1.2-soup-3.0`, GNOME Shell 46–49
+- Fedora: `gjs`, `gtk4`, `webkitgtk6.0`, `libsoup3`
+
+Install for the current user (does not enable the extension):
+
+```bash
+npm run engine:install
+gnome-extensions enable lively-linux@lively-linux
+```
+
+Then log out of the Wayland session and log back in. `apply` fails closed until the extension answers `Ping()` — enabling without a logout is not enough.
+
+```bash
+lively-linux apply fluid
+lively-linux apply shader-demo
+lively-linux status
+lively-linux stop
+```
+
+CLI pack arguments are catalog ids (`fluid`, `web-demo`, `shader-demo`, `video-demo`, `visualizer`), not titles. Nebula is `shader-demo`. HTML `FileName` only, including `video-demo`.
+
+`apply` keeps the last pack and enables an optional systemd user oneshot (`apply --last`). Login restore is primarily the extension `enable()` path. `stop` tears down clones and restores `picture-uri`, `picture-uri-dark`, and `picture-options`.
+
+There is no desktop PulseAudio/PipeWire capture on this card. Spectrum still applies and idles. There are no gallery Apply/Stop buttons. Desktop apply boots schema defaults only; the hawk-dev Properties rail stays preview-only.
+
+Each monitor gets its own WebView (same pack). Fluid is GPU-heavy; N monitors is about N web processes. Desktop Icons NG and Blur My Shell can fight the background clone.
+
+`--debug-window` is a CLI flag that presents a normal window and skips the clone-ack gate. It is not an environment variable and is not passed by systemd.
+
 ## Wallpaper packs
 
 Each pack lives in `public/wallpapers/<id>/` and is served at `/wallpapers/<id>/...`.

@@ -13,7 +13,9 @@
     "preview": "vite preview --host 127.0.0.1 --port 5180 --strictPort",
     "pretest": "tsx src/generateCatalog.ts",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "engine": "gjs -m engine/renderer/lively-linux",
+    "engine:install": "tsx scripts/engine-install.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

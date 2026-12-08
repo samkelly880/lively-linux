@@ -415,6 +415,30 @@ describe('generateCatalog', () => {
     expect(readFileSync(outputFile, 'utf8')).toContain('Renamed');
   });
 
+  it('dual-writes catalog.generated.json with version 1 and confined fileName', () => {
+    const root = makeRoot();
+    writePack(root, 'shader-demo', {
+      Title: 'Nebula',
+      FileName: 'index.html',
+      Badge: 'shader',
+    });
+    const jsonOutputFile = path.join(root, 'src', 'catalog.generated.json');
+    generateCatalog(root, { jsonOutputFile });
+    const first = readFileSync(jsonOutputFile, 'utf8');
+    const parsed = JSON.parse(first) as {
+      version: number;
+      packs: Array<{ id: string; title: string; fileName: string }>;
+    };
+    expect(parsed).toEqual({
+      version: 1,
+      packs: [{ id: 'shader-demo', title: 'Nebula', fileName: 'index.html', badge: 'shader', audioEnabled: false, properties: {} }],
+    });
+    const past = new Date('2020-01-01T00:00:00Z');
+    utimesSync(jsonOutputFile, past, past);
+    generateCatalog(root, { jsonOutputFile });
+    expect(statSync(jsonOutputFile).mtimeMs).toBe(past.getTime());
+  });
+
   it('treats a missing LivelyProperties.json as empty properties', () => {
     const root = makeRoot();
     writePack(root, 'plain', { Title: 'Plain', FileName: 'index.html' });
